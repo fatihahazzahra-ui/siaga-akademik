@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import {
   TrendingUp, BookOpenCheck, UserCheck, ShieldCheck, ArrowRight,
@@ -5,7 +6,7 @@ import {
 } from 'lucide-react'
 import { useApp } from '../../context/AppContext'
 import { StatCard, Badge, NotifItem, Avatar } from '../../components/common'
-import { TUGAS } from '../../data/mockData'
+import { getTugas } from '../../services/dataService'
 import { ParentIllustration } from '../../components/illustrations'
 
 const tugasVariant = {
@@ -17,7 +18,17 @@ const tugasVariant = {
 export default function ParentDashboard() {
   const { user, myNotifs, markNotifRead } = useApp()
   const anak = user.anak
-  const tugasAktif = TUGAS.filter((t) => t.status !== 'Selesai')
+  const [tugasList, setTugasList] = useState([])
+
+  useEffect(() => {
+    let active = true
+    getTugas().then((rows) => {
+      if (active) setTugasList(rows || [])
+    })
+    return () => { active = false }
+  }, [])
+
+  const tugasAktif = tugasList.filter((t) => t.status !== 'Selesai')
 
   return (
     <div className="page">
@@ -96,7 +107,7 @@ export default function ParentDashboard() {
           <div className="card-head">
             <div>
               <div className="card-title"><ClipboardList size={18} /> Ringkasan Tugas</div>
-              <div className="card-sub">{tugasAktif.length} tugas aktif · {TUGAS.length - tugasAktif.length} selesai</div>
+              <div className="card-sub">{tugasAktif.length} tugas aktif · {tugasList.length - tugasAktif.length} selesai</div>
             </div>
             <Badge variant="gold">DEMO</Badge>
           </div>
@@ -110,7 +121,7 @@ export default function ParentDashboard() {
                 </tr>
               </thead>
               <tbody>
-                {TUGAS.map((t) => (
+                {tugasList.map((t) => (
                   <tr key={t.id}>
                     <td className="cell-strong">{t.judul}</td>
                     <td><span className="flex" style={{ gap: 6 }}><Clock size={14} color="var(--text-faint)" /> {t.deadline}</span></td>

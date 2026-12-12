@@ -1,57 +1,56 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
-import { USERS, NOTIFIKASI } from '../data/mockData'
+import * as dataService from '../services/dataService'
 
 const AppContext = createContext(null)
-
-const LS_USER = 'siaga_user'
-const LS_NOTIFS = 'siaga_notifs'
-
-function loadNotifs() {
-  try {
-    const raw = localStorage.getItem(LS_NOTIFS)
-    if (raw) return JSON.parse(raw)
-  } catch (e) { /* ignore */ }
-  return NOTIFIKASI
-}
 
 let toastSeq = 0
 
 export function AppProvider({ children }) {
   // ---------- AUTH ----------
-  const [user, setUser] = useState(() => {
-    try {
-      const raw = localStorage.getItem(LS_USER)
-      return raw ? JSON.parse(raw) : null
-    } catch (e) {
-      return null
-    }
-  })
+  const [user, setUser] = useState(() => dataService.getStoredUser())
 
-  const login = useCallback((role) => {
-    const u = USERS[role] || USERS.mahasiswa
-    localStorage.setItem(LS_USER, JSON.stringify(u))
+  useEffect(() => {
+    if (!dataService.isApiMode()) return
+    let active = true
+    dataService.getCurrentUser().then((u) => {
+      if (active && u) setUser(u)
+    })
+    return () => { active = false }
+  }, [])
+
+  const login = useCallback(async (roleOrCredentials) => {
+    const payload = typeof roleOrCredentials === 'string'
+      ? { role: roleOrCredentials }
+      : roleOrCredentials
+    const u = await dataService.login(payload)
     setUser(u)
     return u
   }, [])
 
-  const logout = useCallback(() => {
-    localStorage.removeItem(LS_USER)
+  const logout = useCallback(async () => {
+    await dataService.logout()
     setUser(null)
   }, [])
 
-  const updateUser = useCallback((patch) => {
-    setUser((prev) => {
-      const next = { ...prev, ...patch }
-      localStorage.setItem(LS_USER, JSON.stringify(next))
-      return next
-    })
+  const updateUser = useCallback(async (patch) => {
+    setUser((prev) => ({ ...prev, ...patch }))
+    const updated = await dataService.updateProfile(patch)
+    if (updated) setUser(updated)
   }, [])
 
   // ---------- NOTIFICATIONS ----------
-  const [notifs, setNotifs] = useState(loadNotifs)
+  const [notifs, setNotifs] = useState(() => dataService.getStoredNotifications())
 
   useEffect(() => {
-    localStorage.setItem(LS_NOTIFS, JSON.stringify(notifs))
+    let active = true
+    dataService.getNotifications().then((data) => {
+      if (active && data) setNotifs(data)
+    }).catch(() => {})
+    return () => { active = false }
+  }, [user?.id])
+
+  useEffect(() => {
+    dataService.saveStoredNotifications(notifs)
   }, [notifs])
 
   const myNotifs = useMemo(() => (user ? notifs[user.role] || [] : []), [notifs, user])
@@ -65,6 +64,7 @@ export function AppProvider({ children }) {
       })
       return next
     })
+    dataService.markNotificationRead(id).catch(() => {})
   }, [])
 
   const markAllNotifsRead = useCallback(() => {
@@ -75,6 +75,7 @@ export function AppProvider({ children }) {
       }
       return next
     })
+    dataService.markAllNotificationsRead().catch(() => {})
   }, [user])
 
   const addNotif = useCallback((role, notif) => {

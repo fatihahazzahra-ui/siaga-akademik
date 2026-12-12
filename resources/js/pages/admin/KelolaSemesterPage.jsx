@@ -1,6 +1,6 @@
 import CrudPage from './CrudPage'
 import { Badge, statusVariant } from '../../components/common'
-import { ADMIN_SEMESTER } from '../../data/mockData'
+import { adminSemesterService } from '../../services/dataService'
 
 export default function KelolaSemesterPage() {
   return (
@@ -9,7 +9,7 @@ export default function KelolaSemesterPage() {
       subtitle="Kelola periode semester akademik dan status aktifnya."
       entityLabel="Semester"
       addLabel="Tambah Semester"
-      initialData={ADMIN_SEMESTER}
+      service={adminSemesterService}
       searchKeys={['nama', 'id']}
       filterKey="status"
       filterOptions={[

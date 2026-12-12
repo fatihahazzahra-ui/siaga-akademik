@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Plus, PencilLine, Trash2, Search, Eye } from 'lucide-react'
 import { useApp } from '../../context/AppContext'
 import {
@@ -12,7 +12,8 @@ export default function CrudPage({
   title,
   subtitle,
   columns,        // [{ key, label, render?(row), className? }]
-  initialData,
+  initialData = [],
+  service = null,
   searchKeys = [],
   filterKey = null,   // key field
   filterOptions = [], // [{value,label}] — first option assumed "semua"
@@ -24,6 +25,18 @@ export default function CrudPage({
   const { toast } = useApp()
   const [data, setData] = useState(initialData)
   const [q, setQ] = useState('')
+
+  useEffect(() => {
+    if (!service) {
+      setData(initialData || [])
+      return
+    }
+    let active = true
+    service.list().then((rows) => {
+      if (active) setData(rows || [])
+    })
+    return () => { active = false }
+  }, [service, initialData])
   const [filter, setFilter] = useState(filterOptions[0]?.value || 'semua')
   const [page, setPage] = useState(1)
   const [formOpen, setFormOpen] = useState(false)
@@ -65,7 +78,7 @@ export default function CrudPage({
     setFormOpen(true)
   }
 
-  const saveForm = () => {
+  const saveForm = async () => {
     const e = {}
     formFields.forEach((f) => {
       if (f.required && !String(form[f.key] ?? '').trim()) e[f.key] = `${f.label} wajib diisi.`
@@ -73,19 +86,27 @@ export default function CrudPage({
     setErrors(e)
     if (Object.keys(e).length) return
 
+    const idKey = formFields[0]?.key
     if (editing) {
-      setData((prev) => prev.map((row) => (row === editing ? { ...row, ...form } : row)))
+      const payload = { ...editing, ...form }
+      const saved = service ? await service.update(editing.id ?? editing[idKey], payload) : payload
+      setData((prev) => prev.map((row) => (row === editing ? saved : row)))
       toast('success', 'Perubahan disimpan', `${entityLabel} berhasil diperbarui.`)
     } else {
-      const idKey = formFields[0]?.key
       const newId = form[idKey] || `BARU-${Date.now() % 1000}`
-      setData((prev) => [{ ...form, [idKey]: newId }, ...prev])
+      const payload = { ...form, [idKey]: newId }
+      const created = service ? await service.create(payload) : payload
+      setData((prev) => [created, ...prev])
       toast('success', 'Data ditambahkan', `${entityLabel} baru berhasil ditambahkan.`)
     }
     setFormOpen(false)
   }
 
-  const doDelete = () => {
+  const doDelete = async () => {
+    const idKey = formFields[0]?.key
+    if (service) {
+      await service.remove(deleting.id ?? deleting[idKey])
+    }
     setData((prev) => prev.filter((row) => row !== deleting))
     toast('success', 'Data dihapus', `${entityLabel} "${deleting[formFields[1]?.key] || ''}" telah dihapus.`)
     setDeleting(null)

@@ -1,11 +1,21 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import {
   CalendarClock, CalendarPlus, UserCheck, Mail, MapPin, Clock, CheckCircle2,
   Video, MessageSquareText, ArrowRight, FileCheck2, Loader2,
 } from 'lucide-react'
 import { useApp } from '../../context/AppContext'
 import { Badge, statusVariant, Modal, Avatar, PillTabs, EmptyState, ConfirmDialog } from '../../components/common'
-import { DOSEN_WALI_INFO, JADWAL_KONSULTASI, RIWAYAT_PENDAMPINGAN, JADWAL_DOSEN } from '../../data/mockData'
+import {
+  cancelStudentKonsultasi,
+  completeDosenJadwal,
+  confirmDosenJadwal,
+  createStudentKonsultasi,
+  getDosenWaliInfo,
+  getJadwalDosen,
+  getRiwayatPendampingan,
+  getStudentKonsultasi,
+  saveDosenCatatan,
+} from '../../services/dataService'
 import { ConsultIllustration } from '../../components/illustrations'
 import { AjukanKonsultasiModal } from './EarlyWarningPage'
 
@@ -14,28 +24,33 @@ import { AjukanKonsultasiModal } from './EarlyWarningPage'
 // ============================================================
 function StudentPendampingan() {
   const { user, toast, addNotif } = useApp()
-  const [jadwal, setJadwal] = useState(JADWAL_KONSULTASI)
-  const [riwayat, setRiwayat] = useState(RIWAYAT_PENDAMPINGAN)
+  const [dosenWaliInfo, setDosenWaliInfo] = useState({ nama: '', nip: '', email: '', office: '', jam: '' })
+  const [jadwal, setJadwal] = useState([])
+  const [riwayat, setRiwayat] = useState([])
   const [ajukanOpen, setAjukanOpen] = useState(false)
   const [batalkan, setBatalkan] = useState(null)
   const [tab, setTab] = useState('jadwal')
 
-  const batalkanJadwal = () => {
+  useEffect(() => {
+    let active = true
+    Promise.all([getDosenWaliInfo(), getStudentKonsultasi(), getRiwayatPendampingan()]).then(([info, jdw, riw]) => {
+      if (!active) return
+      if (info) setDosenWaliInfo(info)
+      setJadwal(jdw || [])
+      setRiwayat(riw || [])
+    })
+    return () => { active = false }
+  }, [])
+
+  const batalkanJadwal = async () => {
+    await cancelStudentKonsultasi(batalkan)
     setJadwal((prev) => prev.filter((j) => j.id !== batalkan))
     setBatalkan(null)
     toast('success', 'Jadwal dibatalkan', 'Konsultasi dibatalkan. Anda dapat mengajukan jadwal baru.')
   }
 
-  const ajukanBaru = ({ tanggal, jam, topik, via }) => {
-    const baru = {
-      id: `jd${Date.now()}`,
-      hari: new Date(tanggal).toLocaleDateString('id-ID', { weekday: 'long' }),
-      tanggal: new Date(tanggal).toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' }),
-      jam,
-      topik,
-      status: 'Menunggu Konfirmasi',
-      via,
-    }
+  const ajukanBaru = async ({ tanggal, jam, topik, via }) => {
+    const baru = await createStudentKonsultasi({ tanggal, jam, topik, via })
     setJadwal((prev) => [...prev, baru])
     addNotif('dosen', {
       kategori: 'Pendampingan', icon: 'calendar', color: 'purple',
@@ -65,21 +80,21 @@ function StudentPendampingan() {
             <span className="avatar avatar-lg" style={{ background: 'linear-gradient(135deg, #5B8DEF, #A9C4EE)' }}>AW</span>
             <div>
               <b style={{ fontSize: 15 }}>{user.dosenWali}</b>
-              <div style={{ fontSize: 12, color: 'var(--baby-blue)', marginTop: 2 }}>Dosen Wali · NIP {DOSEN_WALI_INFO.nip}</div>
+              <div style={{ fontSize: 12, color: 'var(--baby-blue)', marginTop: 2 }}>Dosen Wali · NIP {dosenWaliInfo.nip}</div>
             </div>
           </div>
           <div className="detail-list" style={{ marginTop: 8 }}>
             <div className="detail-row" style={{ borderColor: 'rgba(255,255,255,0.12)' }}>
               <span className="d-label" style={{ color: '#A9C4EE' }}><Mail size={15} /> Email</span>
-              <span className="d-value" style={{ color: '#fff' }}>{DOSEN_WALI_INFO.email}</span>
+              <span className="d-value" style={{ color: '#fff' }}>{dosenWaliInfo.email}</span>
             </div>
             <div className="detail-row" style={{ borderColor: 'rgba(255,255,255,0.12)' }}>
               <span className="d-label" style={{ color: '#A9C4EE' }}><MapPin size={15} /> Ruang</span>
-              <span className="d-value" style={{ color: '#fff' }}>{DOSEN_WALI_INFO.office}</span>
+              <span className="d-value" style={{ color: '#fff' }}>{dosenWaliInfo.office}</span>
             </div>
             <div className="detail-row" style={{ borderBottom: 'none' }}>
               <span className="d-label" style={{ color: '#A9C4EE' }}><Clock size={15} /> Jam</span>
-              <span className="d-value" style={{ color: '#fff' }}>{DOSEN_WALI_INFO.jam}</span>
+              <span className="d-value" style={{ color: '#fff' }}>{dosenWaliInfo.jam}</span>
             </div>
           </div>
           <ConsultIllustration style={{ width: '100%', maxWidth: 240, margin: '4px auto 0', opacity: 0.96 }} />
@@ -246,18 +261,28 @@ function AjukanJadwalMahasiswaModal({ open, onClose, onSubmit }) {
 // ============================================================
 function DosenPendampingan() {
   const { user, toast } = useApp()
-  const [jadwal, setJadwal] = useState(JADWAL_DOSEN)
+  const [jadwal, setJadwal] = useState([])
   const [ajukanOpen, setAjukanOpen] = useState(false)
   const [selesaikan, setSelesaikan] = useState(null)
   const [catatanMap, setCatatanMap] = useState({})
 
-  const selesaikanJadwal = () => {
+  useEffect(() => {
+    let active = true
+    getJadwalDosen().then((rows) => {
+      if (active) setJadwal(rows || [])
+    })
+    return () => { active = false }
+  }, [])
+
+  const selesaikanJadwal = async () => {
+    await completeDosenJadwal(selesaikan)
     setJadwal((prev) => prev.filter((j) => j.id !== selesaikan))
     setSelesaikan(null)
     toast('success', 'Konsultasi selesai', 'Sesi ditandai selesai dan masuk riwayat pendampingan mahasiswa.')
   }
 
-  const simpanCatatan = (id) => {
+  const simpanCatatan = async (id) => {
+    await saveDosenCatatan(id, catatanMap[id] || '')
     toast('success', 'Catatan tersimpan', 'Catatan konsultasi terkirim ke mahasiswa terkait.')
     setCatatanMap((m) => ({ ...m, [id]: '' }))
   }
@@ -316,7 +341,8 @@ function DosenPendampingan() {
                     {j.status === 'Menunggu Konfirmasi' && (
                       <button
                         className="btn btn-secondary btn-xs"
-                        onClick={() => {
+                        onClick={async () => {
+                          await confirmDosenJadwal(j.id)
                           setJadwal((prev) => prev.map((x) => (x.id === j.id ? { ...x, status: 'Dijadwalkan' } : x)))
                           toast('success', 'Jadwal dikonfirmasi', `Konsultasi dengan ${j.mahasiswa} dikonfirmasi.`)
                         }}

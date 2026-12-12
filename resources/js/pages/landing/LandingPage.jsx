@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import {
   ArrowRight, BarChart3, AlertTriangle, HeartHandshake, BellRing, CheckCircle2,
@@ -7,7 +7,7 @@ import {
 } from 'lucide-react'
 import { useApp } from '../../context/AppContext'
 import { Logo, Badge } from '../../components/common'
-import { FITUR_ITEMS, CARA_KERJA, MANFAAT_ROLES, FAQ_ITEMS } from '../../data/mockData'
+import { getLandingContent } from '../../services/dataService'
 import {
   HeroIllustration, StudyIllustration, ConsultIllustration,
   ParentIllustration, DiscussIllustration,
@@ -30,6 +30,22 @@ export default function LandingPage() {
   const [mobileOpen, setMobileOpen] = useState(false)
   const [activeSection, setActiveSection] = useState('beranda')
   const [openFaq, setOpenFaq] = useState(0)
+  const [landingData, setLandingData] = useState({
+    fiturItems: [],
+    caraKerja: [],
+    manfaatRoles: [],
+    faqItems: [],
+  })
+
+  useEffect(() => {
+    let active = true
+    getLandingContent().then((res) => {
+      if (active && res) setLandingData(res)
+    })
+    return () => { active = false }
+  }, [])
+
+  const { fiturItems, caraKerja, manfaatRoles, faqItems } = landingData
 
   const scrollTo = (id) => {
     setMobileOpen(false)
@@ -153,7 +169,7 @@ export default function LandingPage() {
             <p>Empat pilar utama yang saling terhubung untuk memantau, mendeteksi, mendampingi, dan mengabarkan.</p>
           </div>
           <div className="features-grid">
-            {FITUR_ITEMS.map((f) => {
+            {fiturItems.map((f) => {
               const Icon = fiturIcons[f.icon]
               return (
                 <div className="feature-card" key={f.title}>
@@ -174,7 +190,7 @@ export default function LandingPage() {
             <p>Bukan hanya untuk mahasiswa — dosen wali dan orang tua pun mendapatkan pengalaman yang tepat peran.</p>
           </div>
 
-          {MANFAAT_ROLES.map((r, i) => {
+          {manfaatRoles.map((r, i) => {
             const Illu = illuMap[r.illu]
             return (
               <div className={`benefit-block ${i % 2 === 1 ? 'reverse' : ''}`} key={r.tag}>
@@ -228,7 +244,7 @@ export default function LandingPage() {
             <h2>Empat Langkah Menuju Akademik yang Lebih Terpantau</h2>
           </div>
           <div className="how-steps">
-            {CARA_KERJA.map((s) => (
+            {caraKerja.map((s) => (
               <div className="how-step" key={s.num}>
                 <div className="hw-num">{s.num}</div>
                 <h4>{s.title}</h4>
@@ -283,7 +299,7 @@ export default function LandingPage() {
             <h2>Pertanyaan yang Sering Diajukan</h2>
           </div>
           <div className="faq-list">
-            {FAQ_ITEMS.map((f, i) => (
+            {faqItems.map((f, i) => (
               <div className={`faq-item ${openFaq === i ? 'open' : ''}`} key={f.q}>
                 <button className="faq-q" onClick={() => setOpenFaq(openFaq === i ? -1 : i)}>
                   {f.q}

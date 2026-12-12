@@ -1,32 +1,44 @@
-import { useMemo } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { History, TrendingUp, BookOpenCheck, Award } from 'lucide-react'
 import { Line } from 'react-chartjs-2'
 import { useApp } from '../../context/AppContext'
 import { StatCard, Badge } from '../../components/common'
-import { RIWAYAT_SEMESTER, MATA_KULIAH } from '../../data/mockData'
+import { getMataKuliah, getRiwayatSemester } from '../../services/dataService'
 import { chartColors, lineOptions } from '../../charts/setup'
 
 export default function RiwayatAkademikPage() {
   const { user } = useApp()
   const anak = user.anak
+  const [riwayatSemester, setRiwayatSemester] = useState([])
+  const [mataKuliah, setMataKuliah] = useState([])
+
+  useEffect(() => {
+    let active = true
+    Promise.all([getRiwayatSemester(), getMataKuliah()]).then(([riw, mk]) => {
+      if (!active) return
+      setRiwayatSemester(riw || [])
+      setMataKuliah(mk || [])
+    })
+    return () => { active = false }
+  }, [])
 
   const chart = useMemo(() => ({
-    labels: RIWAYAT_SEMESTER.map((r) => r.semester.replace('2023/', "'23/").replace('2024/', "'24/").replace('2025/', "'25/").replace('20', '')),
+    labels: riwayatSemester.map((r) => r.semester.replace('2023/', "'23/").replace('2024/', "'24/").replace('2025/', "'25/").replace('20', '')),
     datasets: [
       {
-        label: 'IPS', data: RIWAYAT_SEMESTER.map((r) => r.ips),
+        label: 'IPS', data: riwayatSemester.map((r) => r.ips),
         borderColor: chartColors.blue, backgroundColor: 'rgba(91,141,239,0.1)', fill: true,
         tension: 0.4, borderWidth: 2.4, pointRadius: 3, pointBackgroundColor: '#fff', pointBorderColor: chartColors.blue, pointBorderWidth: 2,
       },
       {
-        label: 'IPK', data: RIWAYAT_SEMESTER.map((r) => r.ipk),
+        label: 'IPK', data: riwayatSemester.map((r) => r.ipk),
         borderColor: chartColors.gold, tension: 0.4, borderWidth: 2, borderDash: [6, 5],
         pointRadius: 2.6, pointBackgroundColor: '#fff', pointBorderColor: chartColors.gold, pointBorderWidth: 2,
       },
     ],
-  }), [])
+  }), [riwayatSemester])
 
-  const totalSks = RIWAYAT_SEMESTER.reduce((s, r) => s + r.sks, 0)
+  const totalSks = riwayatSemester.reduce((s, r) => s + r.sks, 0)
 
   return (
     <div className="page">
@@ -41,7 +53,7 @@ export default function RiwayatAkademikPage() {
       <div className="grid grid-4 mb-2">
         <StatCard icon={TrendingUp} color="blue" label="IPK Terkini" value={anak.ipk.toFixed(2)} foot="Konsisten meningkat" />
         <StatCard icon={BookOpenCheck} color="gold" label="Total SKS Lulus" value={totalSks} foot="6 semester" />
-        <StatCard icon={History} color="purple" label="Semester Ditempuh" value={RIWAYAT_SEMESTER.length} foot="Tanpa cuti akademik" />
+        <StatCard icon={History} color="purple" label="Semester Ditempuh" value={riwayatSemester.length} foot="Tanpa cuti akademik" />
         <StatCard icon={Award} color="green" label="IPS Tertinggi" value="3.85" foot="Ganjil 2025/2026" />
       </div>
 
@@ -70,7 +82,7 @@ export default function RiwayatAkademikPage() {
               <tr><th>Semester</th><th>IPS</th><th>IPK</th><th>SKS</th><th>Status</th></tr>
             </thead>
             <tbody>
-              {RIWAYAT_SEMESTER.map((r) => (
+              {riwayatSemester.map((r) => (
                 <tr key={r.semester}>
                   <td className="cell-strong">{r.semester}</td>
                   <td>{r.ips.toFixed(2)}</td>
@@ -97,7 +109,7 @@ export default function RiwayatAkademikPage() {
               <tr><th>Mata Kuliah</th><th>SKS</th><th>Nilai</th></tr>
             </thead>
             <tbody>
-              {MATA_KULIAH.map((m) => (
+              {mataKuliah.map((m) => (
                 <tr key={m.kode}>
                   <td>
                     <div className="cell-strong">{m.nama}</div>

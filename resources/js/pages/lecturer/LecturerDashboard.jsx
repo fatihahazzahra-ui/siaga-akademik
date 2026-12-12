@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import {
   Users, AlertTriangle, FileWarning, ChevronRight, ArrowRight,
@@ -7,18 +7,32 @@ import {
 import { Line, Bar } from 'react-chartjs-2'
 import { useApp } from '../../context/AppContext'
 import { StatCard, Badge, statusVariant, Avatar, NotifItem } from '../../components/common'
-import { MAHASISWA_BIMBINGAN, PERKEMBANGAN_BIMBINGAN, JADWAL_DOSEN } from '../../data/mockData'
+import { getMahasiswaBimbingan, getPerkembanganBimbingan, getJadwalDosen } from '../../services/dataService'
 import { chartColors, lineOptions } from '../../charts/setup'
 
 export default function LecturerDashboard() {
   const { user, myNotifs, markNotifRead } = useApp()
   const [chartMode, setChartMode] = useState('ipk') // ipk | status
+  const [mahasiswaBimbingan, setMahasiswaBimbingan] = useState([])
+  const [perkembangan, setPerkembangan] = useState({ labels: [], rataIPK: [], aman: [], perhatian: [] })
+  const [jadwalDosen, setJadwalDosen] = useState([])
+
+  useEffect(() => {
+    let active = true
+    Promise.all([getMahasiswaBimbingan(), getPerkembanganBimbingan(), getJadwalDosen()]).then(([mhs, prog, jdw]) => {
+      if (!active) return
+      setMahasiswaBimbingan(mhs || [])
+      if (prog) setPerkembangan(prog)
+      setJadwalDosen(jdw || [])
+    })
+    return () => { active = false }
+  }, [])
 
   const ipkChart = useMemo(() => ({
-    labels: PERKEMBANGAN_BIMBINGAN.labels,
+    labels: perkembangan.labels,
     datasets: [{
       label: 'Rata-rata IPK Bimbingan',
-      data: PERKEMBANGAN_BIMBINGAN.rataIPK,
+      data: perkembangan.rataIPK,
       borderColor: chartColors.blue,
       backgroundColor: 'rgba(91,141,239,0.12)',
       fill: true,
@@ -29,15 +43,15 @@ export default function LecturerDashboard() {
       pointBorderColor: chartColors.blue,
       pointBorderWidth: 2.2,
     }],
-  }), [])
+  }), [perkembangan])
 
   const statusChart = useMemo(() => ({
-    labels: PERKEMBANGAN_BIMBINGAN.labels,
+    labels: perkembangan.labels,
     datasets: [
-      { label: 'Aman', data: PERKEMBANGAN_BIMBINGAN.aman, backgroundColor: chartColors.blue, borderRadius: 6, barPercentage: 0.6, categoryPercentage: 0.7 },
-      { label: 'Perlu Perhatian', data: PERKEMBANGAN_BIMBINGAN.perhatian, backgroundColor: chartColors.gold, borderRadius: 6, barPercentage: 0.6, categoryPercentage: 0.7 },
+      { label: 'Aman', data: perkembangan.aman, backgroundColor: chartColors.blue, borderRadius: 6, barPercentage: 0.6, categoryPercentage: 0.7 },
+      { label: 'Perlu Perhatian', data: perkembangan.perhatian, backgroundColor: chartColors.gold, borderRadius: 6, barPercentage: 0.6, categoryPercentage: 0.7 },
     ],
-  }), [])
+  }), [perkembangan])
 
   const barOpts = {
     ...lineOptions,
@@ -47,7 +61,7 @@ export default function LecturerDashboard() {
     },
   }
 
-  const perhatian = MAHASISWA_BIMBINGAN.filter((m) => m.status !== 'Aman')
+  const perhatian = mahasiswaBimbingan.filter((m) => m.status !== 'Aman')
 
   return (
     <div className="page">
@@ -118,7 +132,7 @@ export default function LecturerDashboard() {
                 </tr>
               </thead>
               <tbody>
-                {[...perhatian, ...MAHASISWA_BIMBINGAN.filter((m) => m.status === 'Aman').slice(0, 4)].slice(0, 7).map((m) => (
+                {[...perhatian, ...mahasiswaBimbingan.filter((m) => m.status === 'Aman').slice(0, 4)].slice(0, 7).map((m) => (
                   <tr key={m.nim}>
                     <td>
                       <div className="cell-user">
@@ -150,7 +164,7 @@ export default function LecturerDashboard() {
             <Link to="/app/pendampingan" className="link">Kelola <ArrowRight size={13} /></Link>
           </div>
           <div className="notif-list">
-            {JADWAL_DOSEN.slice(0, 4).map((j) => (
+            {jadwalDosen.slice(0, 4).map((j) => (
               <div key={j.id} className="notif-item" style={{ cursor: 'default' }}>
                 <div className="n-icon purple"><CalendarClock size={19} /></div>
                 <div className="n-content">

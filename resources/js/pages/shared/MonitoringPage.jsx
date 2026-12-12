@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import {
   BarChart3, GraduationCap, Search, ClipboardList, History, TrendingUp, CheckCircle2,
 } from 'lucide-react'
@@ -7,7 +7,12 @@ import { useApp } from '../../context/AppContext'
 import {
   Badge, statusVariant, PillTabs, Pagination, SearchInput, EmptyState, Avatar,
 } from '../../components/common'
-import { MATA_KULIAH, RIWAYAT_SEMESTER, TUGAS, MAHASISWA_BIMBINGAN } from '../../data/mockData'
+import {
+  getMataKuliah,
+  getRiwayatSemester,
+  getTugas,
+  getMahasiswaBimbingan,
+} from '../../services/dataService'
 import { chartColors, doughnutOptions, lineOptions } from '../../charts/setup'
 
 const tugasVariant = {
@@ -53,13 +58,27 @@ function StudentMonitoring() {
   const [q, setQ] = useState('')
   const [page, setPage] = useState(1)
   const [tugasPage, setTugasPage] = useState(1)
+  const [mataKuliah, setMataKuliah] = useState([])
+  const [riwayatSemester, setRiwayatSemester] = useState([])
+  const [tugasList, setTugasList] = useState([])
 
-  const semesters = RIWAYAT_SEMESTER.map((r) => r.semester).reverse()
+  useEffect(() => {
+    let active = true
+    Promise.all([getMataKuliah(), getRiwayatSemester(), getTugas()]).then(([mk, riw, tgs]) => {
+      if (!active) return
+      setMataKuliah(mk || [])
+      setRiwayatSemester(riw || [])
+      setTugasList(tgs || [])
+    })
+    return () => { active = false }
+  }, [])
+
+  const semesters = riwayatSemester.map((r) => r.semester).reverse()
 
   const filteredMk = useMemo(() => {
     const q2 = q.trim().toLowerCase()
-    return q2 ? MATA_KULIAH.filter((m) => m.nama.toLowerCase().includes(q2) || m.kode.toLowerCase().includes(q2)) : MATA_KULIAH
-  }, [q])
+    return q2 ? mataKuliah.filter((m) => m.nama.toLowerCase().includes(q2) || m.kode.toLowerCase().includes(q2)) : mataKuliah
+  }, [mataKuliah, q])
 
   const PAGE = 5
   const totalPages = Math.max(1, Math.ceil(filteredMk.length / PAGE))
@@ -68,20 +87,20 @@ function StudentMonitoring() {
 
   const tugasFiltered = useMemo(() => {
     const q2 = q.trim().toLowerCase()
-    return q2 ? TUGAS.filter((t) => t.judul.toLowerCase().includes(q2) || t.mk.toLowerCase().includes(q2)) : TUGAS
-  }, [q])
+    return q2 ? tugasList.filter((t) => t.judul.toLowerCase().includes(q2) || t.mk.toLowerCase().includes(q2)) : tugasList
+  }, [tugasList, q])
   const TPAGE = 4
   const tugasTotal = Math.max(1, Math.ceil(tugasFiltered.length / TPAGE))
   const tugasPageClamped = Math.min(tugasPage, tugasTotal)
   const tugasRows = tugasFiltered.slice((tugasPageClamped - 1) * TPAGE, tugasPageClamped * TPAGE)
 
   const riwayatChart = useMemo(() => ({
-    labels: RIWAYAT_SEMESTER.map((r) => r.semester.replace('2023/', "'23/").replace('2024/', "'24/").replace('2025/', "'25/").replace('20', '')),
+    labels: riwayatSemester.map((r) => r.semester.replace('2023/', "'23/").replace('2024/', "'24/").replace('2025/', "'25/").replace('20', '')),
     datasets: [
-      { label: 'IPS', data: RIWAYAT_SEMESTER.map((r) => r.ips), borderColor: chartColors.blue, backgroundColor: 'rgba(91,141,239,0.1)', fill: true, tension: 0.4, borderWidth: 2.4, pointRadius: 3, pointBackgroundColor: '#fff', pointBorderColor: chartColors.blue, pointBorderWidth: 2 },
-      { label: 'IPK', data: RIWAYAT_SEMESTER.map((r) => r.ipk), borderColor: chartColors.gold, tension: 0.4, borderWidth: 2, borderDash: [6, 5], pointRadius: 2.6, pointBackgroundColor: '#fff', pointBorderColor: chartColors.gold, pointBorderWidth: 2 },
+      { label: 'IPS', data: riwayatSemester.map((r) => r.ips), borderColor: chartColors.blue, backgroundColor: 'rgba(91,141,239,0.1)', fill: true, tension: 0.4, borderWidth: 2.4, pointRadius: 3, pointBackgroundColor: '#fff', pointBorderColor: chartColors.blue, pointBorderWidth: 2 },
+      { label: 'IPK', data: riwayatSemester.map((r) => r.ipk), borderColor: chartColors.gold, tension: 0.4, borderWidth: 2, borderDash: [6, 5], pointRadius: 2.6, pointBackgroundColor: '#fff', pointBorderColor: chartColors.gold, pointBorderWidth: 2 },
     ],
-  }), [])
+  }), [riwayatSemester])
 
   return (
     <div className="page">
@@ -169,7 +188,7 @@ function StudentMonitoring() {
                 </div>
                 <div className="detail-row">
                   <span className="d-label">Mata Kuliah</span>
-                  <span className="d-value">{MATA_KULIAH.length} · semua lulus</span>
+                  <span className="d-value">{mataKuliah.length} · semua lulus</span>
                 </div>
               </div>
             </div>
@@ -200,7 +219,7 @@ function StudentMonitoring() {
                   <tr><th>Semester</th><th>IPS</th><th>IPK</th><th>SKS</th></tr>
                 </thead>
                 <tbody>
-                  {RIWAYAT_SEMESTER.map((r) => (
+                  {riwayatSemester.map((r) => (
                     <tr key={r.semester}>
                       <td className="cell-strong">{r.semester}</td>
                       <td>{r.ips.toFixed(2)}</td>
@@ -274,7 +293,7 @@ function StudentMonitoring() {
               <div className="card-title">Daftar Tugas & Status</div>
               <div className="card-sub">{tugasFiltered.length} tugas pada {semester}</div>
             </div>
-            <Badge variant="info">{TUGAS.filter((t) => t.status !== 'Selesai').length} aktif</Badge>
+            <Badge variant="info">{tugasList.filter((t) => t.status !== 'Selesai').length} aktif</Badge>
           </div>
           <div className="table-wrap">
             <table className="table" style={{ minWidth: 560 }}>
@@ -310,23 +329,36 @@ function LecturerMonitoring() {
   const [q, setQ] = useState('')
   const [status, setStatus] = useState('semua')
   const [page, setPage] = useState(1)
+  const [mahasiswaBimbingan, setMahasiswaBimbingan] = useState([])
+
+  useEffect(() => {
+    let active = true
+    getMahasiswaBimbingan().then((rows) => {
+      if (active) setMahasiswaBimbingan(rows || [])
+    })
+    return () => { active = false }
+  }, [])
 
   const filtered = useMemo(() => {
     const q2 = q.trim().toLowerCase()
-    return MAHASISWA_BIMBINGAN.filter((m) => {
+    return mahasiswaBimbingan.filter((m) => {
       const okQ = !q2 || m.nama.toLowerCase().includes(q2) || m.nim.includes(q2)
       const okS = status === 'semua' || m.status === status
       return okQ && okS
     })
-  }, [q, status])
+  }, [mahasiswaBimbingan, q, status])
 
   const PAGE = 8
   const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE))
   const pageClamped = Math.min(page, totalPages)
   const rows = filtered.slice((pageClamped - 1) * PAGE, pageClamped * PAGE)
 
-  const avgIpk = (MAHASISWA_BIMBINGAN.reduce((s, m) => s + m.ipk, 0) / MAHASISWA_BIMBINGAN.length).toFixed(2)
-  const avgKehadiran = Math.round(MAHASISWA_BIMBINGAN.reduce((s, m) => s + m.kehadiran, 0) / MAHASISWA_BIMBINGAN.length)
+  const avgIpk = mahasiswaBimbingan.length
+    ? (mahasiswaBimbingan.reduce((s, m) => s + m.ipk, 0) / mahasiswaBimbingan.length).toFixed(2)
+    : '0.00'
+  const avgKehadiran = mahasiswaBimbingan.length
+    ? Math.round(mahasiswaBimbingan.reduce((s, m) => s + m.kehadiran, 0) / mahasiswaBimbingan.length)
+    : 0
 
   return (
     <div className="page">
@@ -352,7 +384,7 @@ function LecturerMonitoring() {
         <div className="stat-card"><div><div className="stat-label">Mahasiswa</div><div className="stat-value">{filtered.length}</div></div><div className="stat-icon blue"><GraduationCap size={25} /></div></div>
         <div className="stat-card"><div><div className="stat-label">Rata-rata IPK</div><div className="stat-value">{avgIpk}</div></div><div className="stat-icon gold"><TrendingUp size={25} /></div></div>
         <div className="stat-card"><div><div className="stat-label">Rata-rata Kehadiran</div><div className="stat-value">{avgKehadiran}%</div></div><div className="stat-icon green"><CheckCircle2 size={25} /></div></div>
-        <div className="stat-card"><div><div className="stat-label">Perlu Perhatian</div><div className="stat-value">{MAHASISWA_BIMBINGAN.filter((m) => m.status !== 'Aman').length}</div></div><div className="stat-icon red"><Search size={25} /></div></div>
+        <div className="stat-card"><div><div className="stat-label">Perlu Perhatian</div><div className="stat-value">{mahasiswaBimbingan.filter((m) => m.status !== 'Aman').length}</div></div><div className="stat-icon red"><Search size={25} /></div></div>
       </div>
 
       <div className="card">

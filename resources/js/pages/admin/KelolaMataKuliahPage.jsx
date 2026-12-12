@@ -1,6 +1,6 @@
 import CrudPage from './CrudPage'
 import { Badge } from '../../components/common'
-import { ADMIN_MATAKULIAH } from '../../data/mockData'
+import { adminMataKuliahService } from '../../services/dataService'
 
 export default function KelolaMataKuliahPage() {
   return (
@@ -9,7 +9,7 @@ export default function KelolaMataKuliahPage() {
       subtitle="Kelola katalog mata kuliah dan dosen pengampu."
       entityLabel="Mata Kuliah"
       addLabel="Tambah Mata Kuliah"
-      initialData={ADMIN_MATAKULIAH}
+      service={adminMataKuliahService}
       searchKeys={['nama', 'kode', 'dosen']}
       filterKey="prodi"
       filterOptions={[

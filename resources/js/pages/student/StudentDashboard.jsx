@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import {
   TrendingUp, BookOpenCheck, ShieldCheck, UserCheck, ChevronDown, ArrowRight,
@@ -7,7 +7,7 @@ import {
 import { Line } from 'react-chartjs-2'
 import { useApp } from '../../context/AppContext'
 import { StatCard, Badge, statusVariant, NotifItem } from '../../components/common'
-import { RIWAYAT_SEMESTER, TUGAS } from '../../data/mockData'
+import { getRiwayatSemester, getTugas } from '../../services/dataService'
 import { chartColors, lineOptions } from '../../charts/setup'
 
 const tugasVariant = {
@@ -21,15 +21,27 @@ export default function StudentDashboard() {
   const nav = useNavigate()
   const [semester, setSemester] = useState('Genap 2025/2026')
   const semesters = ['Genap 2025/2026', 'Ganjil 2025/2026', 'Genap 2024/2025']
+  const [riwayatSemester, setRiwayatSemester] = useState([])
+  const [tugasList, setTugasList] = useState([])
+
+  useEffect(() => {
+    let active = true
+    Promise.all([getRiwayatSemester(), getTugas()]).then(([riw, tgs]) => {
+      if (!active) return
+      setRiwayatSemester(riw || [])
+      setTugasList(tgs || [])
+    })
+    return () => { active = false }
+  }, [])
 
   const chartData = useMemo(() => {
-    const labels = RIWAYAT_SEMESTER.map((r) => r.semester.replace('20', "'").replace('20', "'"))
+    const labels = riwayatSemester.map((r) => r.semester.replace('20', "'").replace('20', "'"))
     return {
       labels,
       datasets: [
         {
           label: 'IPS',
-          data: RIWAYAT_SEMESTER.map((r) => r.ips),
+          data: riwayatSemester.map((r) => r.ips),
           borderColor: chartColors.blue,
           backgroundColor: 'rgba(91,141,239,0.12)',
           fill: true,
@@ -42,7 +54,7 @@ export default function StudentDashboard() {
         },
         {
           label: 'IPK',
-          data: RIWAYAT_SEMESTER.map((r) => r.ipk),
+          data: riwayatSemester.map((r) => r.ipk),
           borderColor: chartColors.gold,
           backgroundColor: 'transparent',
           borderDash: [6, 5],
@@ -55,10 +67,10 @@ export default function StudentDashboard() {
         },
       ],
     }
-  }, [])
+  }, [riwayatSemester])
 
-  const openTugas = TUGAS.filter((t) => t.status !== 'Selesai')
-  const semuaTugas = TUGAS
+  const openTugas = tugasList.filter((t) => t.status !== 'Selesai')
+  const semuaTugas = tugasList
   const selesai = semuaTugas.filter((t) => t.status === 'Selesai').length
 
   return (

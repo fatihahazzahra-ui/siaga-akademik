@@ -1,11 +1,16 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import {
   AlertTriangle, CheckCircle2, CalendarPlus, ArrowRight, ShieldCheck, Info,
 } from 'lucide-react'
 import { useApp } from '../../context/AppContext'
 import { Badge, PillTabs, Avatar, Modal, ConfirmDialog, EmptyState } from '../../components/common'
-import { EARLY_WARNING_LIST, EARLY_WARNING_MAHASISWA, JADWAL_DOSEN } from '../../data/mockData'
+import {
+  getEarlyWarnings,
+  getStudentEarlyWarnings,
+  scheduleKonsultasi,
+  updateEarlyWarningStatus,
+} from '../../services/dataService'
 import { WarningIllustration } from '../../components/illustrations'
 
 const prioVariant = { Tinggi: 'danger', Sedang: 'warning', Rendah: 'info' }
@@ -20,7 +25,18 @@ const statusVariantMap = {
 // VIEW MAHASISWA — peringatan personal
 // ============================================================
 function StudentEarlyWarning() {
-  const w = EARLY_WARNING_MAHASISWA[0]
+  const [warnings, setWarnings] = useState([])
+
+  useEffect(() => {
+    let active = true
+    getStudentEarlyWarnings().then((rows) => {
+      if (active) setWarnings(rows || [])
+    })
+    return () => { active = false }
+  }, [])
+
+  const w = warnings[0]
+  if (!w) return null
   return (
     <div className="page">
       <div className="page-header">
@@ -119,22 +135,32 @@ function StudentEarlyWarning() {
 function LecturerEarlyWarning() {
   const { user, toast } = useApp()
   const [tab, setTab] = useState('aktif')
-  const [items, setItems] = useState(EARLY_WARNING_LIST)
+  const [items, setItems] = useState([])
   const [detail, setDetail] = useState(null)
   const [confirmSelesai, setConfirmSelesai] = useState(null)
   const [ajukanOpen, setAjukanOpen] = useState(false)
+
+  useEffect(() => {
+    let active = true
+    getEarlyWarnings().then((rows) => {
+      if (active) setItems(rows || [])
+    })
+    return () => { active = false }
+  }, [])
 
   const aktif = items.filter((i) => i.status !== 'Selesai')
   const selesai = items.filter((i) => i.status === 'Selesai')
   const shown = tab === 'aktif' ? aktif : selesai
 
-  const tandaiDiproses = (id) => {
+  const tandaiDiproses = async (id) => {
+    await updateEarlyWarningStatus(id, 'Diproses')
     setItems((prev) => prev.map((i) => (i.id === id ? { ...i, status: 'Diproses' } : i)))
     toast('success', 'Status diperbarui', 'Laporan peringatan ditandai sedang diproses.')
   }
 
-  const tandaiSelesai = () => {
+  const tandaiSelesai = async () => {
     const id = confirmSelesai
+    await updateEarlyWarningStatus(id, 'Selesai')
     setItems((prev) => prev.map((i) => (i.id === id ? { ...i, status: 'Selesai' } : i)))
     setConfirmSelesai(null)
     setDetail(null)
@@ -279,12 +305,13 @@ export function AjukanKonsultasiModal({ open, onClose, nama }) {
   const [via, setVia] = useState('Tatap Muka')
   const [err, setErr] = useState({})
 
-  const submit = () => {
+  const submit = async () => {
     const e = {}
     if (!tanggal) e.tanggal = 'Tanggal wajib dipilih.'
     if (!topik.trim()) e.topik = 'Topik konsultasi wajib diisi.'
     setErr(e)
     if (Object.keys(e).length) return
+    await scheduleKonsultasi({ nama, tanggal, jam, topik: topik.trim(), via })
     toast('success', 'Konsultasi dijadwalkan', `Jadwal dengan ${nama || 'mahasiswa'} pada ${tanggal}, ${jam} (${via}) berhasil dibuat.`)
     onClose()
     setTanggal('')

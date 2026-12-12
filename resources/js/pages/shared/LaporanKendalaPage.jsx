@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import {
   FileWarning, Send, CheckCircle2, Clock, XCircle, Eye, AlertTriangle, Paperclip,
 } from 'lucide-react'
@@ -6,7 +6,14 @@ import { useApp } from '../../context/AppContext'
 import {
   Badge, UploadZone, PillTabs, EmptyState, Modal, Avatar, statusVariant,
 } from '../../components/common'
-import { LAPORAN_KENDALA, LAPORAN_KENDALA_CATEGORIES, LAPORAN_MASUK } from '../../data/mockData'
+import {
+  createStudentLaporan,
+  getIncomingLaporan,
+  getLaporanCategories,
+  getStudentLaporan,
+  isApiMode,
+  updateLaporanStatus,
+} from '../../services/dataService'
 import { StudyIllustration } from '../../components/illustrations'
 
 const lapVariant = {
@@ -27,10 +34,21 @@ function StudentLaporan() {
   const [file, setFile] = useState(null)
   const [errors, setErrors] = useState({})
   const [sending, setSending] = useState(false)
-  const [riwayat, setRiwayat] = useState(LAPORAN_KENDALA)
+  const [riwayat, setRiwayat] = useState([])
+  const [categories, setCategories] = useState([])
   const [detail, setDetail] = useState(null)
 
-  const submit = (e) => {
+  useEffect(() => {
+    let active = true
+    Promise.all([getStudentLaporan(), getLaporanCategories()]).then(([rows, cats]) => {
+      if (!active) return
+      setRiwayat(rows || [])
+      setCategories(cats || [])
+    })
+    return () => { active = false }
+  }, [])
+
+  const submit = async (e) => {
     e.preventDefault()
     const err = {}
     if (!kategori) err.kategori = 'Pilih kategori kendala.'
@@ -40,16 +58,17 @@ function StudentLaporan() {
     if (Object.keys(err).length) return
 
     setSending(true)
-    setTimeout(() => {
-      const newLaporan = {
-        id: `LRP-${113 + riwayat.length}`,
+    try {
+      if (!isApiMode()) {
+        await new Promise((resolve) => setTimeout(resolve, 900))
+      }
+      const newLaporan = await createStudentLaporan({
         judul: judul.trim(),
         kategori,
-        tanggal: '10 Des 2026',
-        status: 'Menunggu',
         deskripsi: deskripsi.trim(),
-        lampiran: file?.name || null,
-      }
+        file,
+        existingCount: riwayat.length,
+      })
       setRiwayat((prev) => [newLaporan, ...prev])
       addNotif('mahasiswa', {
         kategori: 'Laporan', icon: 'doc', color: 'gold',
@@ -69,8 +88,9 @@ function StudentLaporan() {
       setDeskripsi('')
       setFile(null)
       setErrors({})
+    } finally {
       setSending(false)
-    }, 900)
+    }
   }
 
   return (
@@ -115,7 +135,7 @@ function StudentLaporan() {
                 onChange={(e) => setKategori(e.target.value)}
               >
                 <option value="">Pilih kategori kendala</option>
-                {LAPORAN_KENDALA_CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}
+                {categories.map((c) => <option key={c} value={c}>{c}</option>)}
               </select>
               {errors.kategori && <div className="form-error"><AlertTriangle size={13} /> {errors.kategori}</div>}
             </div>
@@ -214,16 +234,25 @@ function StudentLaporan() {
 // ============================================================
 function LecturerLaporan() {
   const { toast } = useApp()
-  const [items, setItems] = useState(LAPORAN_MASUK)
+  const [items, setItems] = useState([])
   const [tab, setTab] = useState('semua')
   const [detail, setDetail] = useState(null)
+
+  useEffect(() => {
+    let active = true
+    getIncomingLaporan().then((rows) => {
+      if (active) setItems(rows || [])
+    })
+    return () => { active = false }
+  }, [])
 
   const filtered = useMemo(
     () => items.filter((i) => (tab === 'semua' ? true : i.status.toLowerCase() === tab)),
     [items, tab]
   )
 
-  const setStatus = (id, status, label) => {
+  const setStatus = async (id, status, label) => {
+    await updateLaporanStatus(id, status)
     setItems((prev) => prev.map((i) => (i.id === id ? { ...i, status } : i)))
     setDetail((d) => (d && d.id === id ? { ...d, status } : d))
     toast('success', 'Status diperbarui', `Laporan ${id} kini berstatus ${label}.`)

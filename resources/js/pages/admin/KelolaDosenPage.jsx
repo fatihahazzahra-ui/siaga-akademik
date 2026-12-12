@@ -1,6 +1,6 @@
 import CrudPage from './CrudPage'
 import { Badge, statusVariant, Avatar } from '../../components/common'
-import { ADMIN_DOSEN } from '../../data/mockData'
+import { adminDosenService } from '../../services/dataService'
 
 export default function KelolaDosenPage() {
   return (
@@ -9,7 +9,7 @@ export default function KelolaDosenPage() {
       subtitle="Kelola data dosen wali dan beban bimbingan mahasiswa."
       entityLabel="Dosen Wali"
       addLabel="Tambah Dosen"
-      initialData={ADMIN_DOSEN}
+      service={adminDosenService}
       searchKeys={['nama', 'nip', 'email']}
       filterKey="status"
       filterOptions={[

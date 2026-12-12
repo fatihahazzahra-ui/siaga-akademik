@@ -1,6 +1,6 @@
 import CrudPage from './CrudPage'
 import { Badge, statusVariant, Avatar } from '../../components/common'
-import { ADMIN_MAHASISWA } from '../../data/mockData'
+import { adminMahasiswaService } from '../../services/dataService'
 
 export default function KelolaMahasiswaPage() {
   return (
@@ -9,7 +9,7 @@ export default function KelolaMahasiswaPage() {
       subtitle="Kelola data mahasiswa seluruh program studi."
       entityLabel="Mahasiswa"
       addLabel="Tambah Mahasiswa"
-      initialData={ADMIN_MAHASISWA}
+      service={adminMahasiswaService}
       searchKeys={['nama', 'nim']}
       filterKey="prodi"
       filterOptions={[

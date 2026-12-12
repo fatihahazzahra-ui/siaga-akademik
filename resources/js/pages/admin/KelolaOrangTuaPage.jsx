@@ -1,6 +1,6 @@
 import CrudPage from './CrudPage'
 import { Badge, statusVariant, Avatar } from '../../components/common'
-import { ADMIN_ORANGTUA } from '../../data/mockData'
+import { adminOrangTuaService } from '../../services/dataService'
 
 export default function KelolaOrangTuaPage() {
   return (
@@ -9,7 +9,7 @@ export default function KelolaOrangTuaPage() {
       subtitle="Kelola akun orang tua dan koneksi dengan mahasiswa."
       entityLabel="Orang Tua"
       addLabel="Tambah Orang Tua"
-      initialData={ADMIN_ORANGTUA}
+      service={adminOrangTuaService}
       searchKeys={['nama', 'email', 'anak']}
       filterKey="status"
       filterOptions={[

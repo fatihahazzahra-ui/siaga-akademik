@@ -1,4 +1,4 @@
-import { useMemo } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import {
   Users, UserCheck, HeartHandshake, Activity, ArrowRight, TrendingUp,
@@ -6,32 +6,47 @@ import {
 import { Bar, Line } from 'react-chartjs-2'
 import { useApp } from '../../context/AppContext'
 import { StatCard, Badge, NotifItem } from '../../components/common'
-import { AKTIVITAS_SISTEM, AKTIVITAS_TERBARU, STATISTIK_PENGGUNA } from '../../data/mockData'
+import { getAdminDashboardData } from '../../services/dataService'
 import { notifIconMap } from '../../components/common'
 import { chartColors, barOptions, lineOptions } from '../../charts/setup'
 
 export default function AdminDashboard() {
   const { user, myNotifs, markNotifRead } = useApp()
+  const [dashData, setDashData] = useState({
+    aktivitasSistem: [],
+    aktivitasTerbaru: [],
+    statistikPengguna: { labels: [], mahasiswa: [], orangTua: [], dosen: [] },
+  })
+
+  useEffect(() => {
+    let active = true
+    getAdminDashboardData().then((res) => {
+      if (active && res) setDashData(res)
+    })
+    return () => { active = false }
+  }, [])
+
+  const { aktivitasSistem, aktivitasTerbaru, statistikPengguna } = dashData
 
   const aktivitasChart = useMemo(() => ({
     labels: ['Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab', 'Min'],
     datasets: [{
       label: 'Aktivitas',
-      data: AKTIVITAS_SISTEM,
+      data: aktivitasSistem,
       backgroundColor: chartColors.blueSoft,
       hoverBackgroundColor: chartColors.blue,
       borderRadius: 7,
       barPercentage: 0.62,
       categoryPercentage: 0.68,
     }],
-  }), [])
+  }), [aktivitasSistem])
 
   const usersChart = useMemo(() => ({
-    labels: STATISTIK_PENGGUNA.labels,
+    labels: statistikPengguna.labels,
     datasets: [
       {
         label: 'Mahasiswa',
-        data: STATISTIK_PENGGUNA.mahasiswa,
+        data: statistikPengguna.mahasiswa,
         borderColor: chartColors.blue,
         backgroundColor: 'rgba(91,141,239,0.12)',
         fill: true,
@@ -44,7 +59,7 @@ export default function AdminDashboard() {
       },
       {
         label: 'Orang Tua',
-        data: STATISTIK_PENGGUNA.orangTua,
+        data: statistikPengguna.orangTua,
         borderColor: chartColors.gold,
         backgroundColor: 'transparent',
         tension: 0.4,
@@ -56,7 +71,7 @@ export default function AdminDashboard() {
       },
       {
         label: 'Dosen',
-        data: STATISTIK_PENGGUNA.dosen,
+        data: statistikPengguna.dosen,
         borderColor: chartColors.navy,
         backgroundColor: 'transparent',
         tension: 0.4,
@@ -68,7 +83,7 @@ export default function AdminDashboard() {
         pointBorderWidth: 2,
       },
     ],
-  }), [])
+  }), [statistikPengguna])
 
   const growthOpts = {
     ...lineOptions,
@@ -145,7 +160,7 @@ export default function AdminDashboard() {
             <Badge variant="gold">Real-time</Badge>
           </div>
           <div className="notif-list">
-            {AKTIVITAS_TERBARU.map((a) => {
+            {aktivitasTerbaru.map((a) => {
               const Icon = notifIconMap[a.icon] || Activity
               return (
                 <div key={a.id} className="notif-item" style={{ cursor: 'default' }}>

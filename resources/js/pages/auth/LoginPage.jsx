@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import {
   Eye, EyeOff, Lock, Mail, GraduationCap, UserCheck, Users, ShieldCheck,
@@ -6,7 +6,7 @@ import {
 } from 'lucide-react'
 import { useApp } from '../../context/AppContext'
 import { Logo, Modal, DemoBadge } from '../../components/common'
-import { DEMO_ACCOUNTS } from '../../data/mockData'
+import { getDemoAccounts, isApiMode } from '../../services/dataService'
 import { LoginIllustration } from '../../components/illustrations'
 
 const roleMeta = {
@@ -30,6 +30,15 @@ export default function LoginPage() {
   const [forgotOpen, setForgotOpen] = useState(false)
   const [forgotEmail, setForgotEmail] = useState('')
   const [forgotSent, setForgotSent] = useState(false)
+  const [demoAccounts, setDemoAccounts] = useState([])
+
+  useEffect(() => {
+    let active = true
+    getDemoAccounts().then((rows) => {
+      if (active) setDemoAccounts(rows)
+    })
+    return () => { active = false }
+  }, [])
 
   const validate = () => {
     const e = {}
@@ -41,17 +50,23 @@ export default function LoginPage() {
     return Object.keys(e).length === 0
   }
 
-  const submit = (ev) => {
+  const submit = async (ev) => {
     ev.preventDefault()
     if (!validate()) return
     setLoading(true)
-    // Simulasi proses login (frontend only)
-    setTimeout(() => {
-      setLoading(false)
-      const u = login(role)
-      toast('success', `Selamat datang, ${u.shortName}!`, `Anda masuk sebagai ${u.roleLabel} (mode demo).`)
+    try {
+      if (!isApiMode()) {
+        await new Promise((resolve) => setTimeout(resolve, 850))
+      }
+      const u = await login({ role, email, password, remember })
+      toast('success', `Selamat datang, ${u.shortName}!`, `Anda masuk sebagai ${u.roleLabel}${isApiMode() ? '.' : ' (mode demo).'}`)
       nav('/app')
-    }, 850)
+    } catch (err) {
+      const msg = err?.response?.data?.message || 'Periksa kembali email/NIM dan password Anda.'
+      toast('error', 'Gagal masuk', msg)
+    } finally {
+      setLoading(false)
+    }
   }
 
   const googleLogin = () => {
@@ -207,7 +222,7 @@ export default function LoginPage() {
               <div style={{ marginTop: 3 }}>
                 Klik salah satu akun di bawah untuk mengisi form otomatis, lalu tekan <b>Masuk</b>.
                 <div className="demo-accounts">
-                  {DEMO_ACCOUNTS.map((acc) => (
+                  {demoAccounts.map((acc) => (
                     <button type="button" key={acc.role} className="demo-acc" onClick={() => fillDemo(acc)}>
                       {acc.hint}
                     </button>

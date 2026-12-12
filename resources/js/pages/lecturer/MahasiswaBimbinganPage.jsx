@@ -1,8 +1,8 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Users, Search, TrendingUp, UserCheck, CalendarPlus, AlertTriangle } from 'lucide-react'
 import { useApp } from '../../context/AppContext'
 import { Avatar, Badge, statusVariant, SearchInput, Pagination, EmptyState, Modal } from '../../components/common'
-import { MAHASISWA_BIMBINGAN } from '../../data/mockData'
+import { getMahasiswaBimbingan } from '../../services/dataService'
 import { AjukanKonsultasiModal } from '../shared/EarlyWarningPage'
 
 export default function MahasiswaBimbinganPage() {
@@ -13,25 +13,34 @@ export default function MahasiswaBimbinganPage() {
   const [page, setPage] = useState(1)
   const [detail, setDetail] = useState(null)
   const [konsultasi, setKonsultasi] = useState(null)
+  const [mahasiswaBimbingan, setMahasiswaBimbingan] = useState([])
+
+  useEffect(() => {
+    let active = true
+    getMahasiswaBimbingan().then((rows) => {
+      if (active) setMahasiswaBimbingan(rows || [])
+    })
+    return () => { active = false }
+  }, [])
 
   const filtered = useMemo(() => {
     const q2 = q.trim().toLowerCase()
-    return MAHASISWA_BIMBINGAN.filter((m) => {
+    return mahasiswaBimbingan.filter((m) => {
       const okQ = !q2 || m.nama.toLowerCase().includes(q2) || m.nim.includes(q2)
       const okS = status === 'semua' || m.status === status
       const okA = angkatan === 'semua' || m.angkatan === angkatan
       return okQ && okS && okA
     })
-  }, [q, status, angkatan])
+  }, [mahasiswaBimbingan, q, status, angkatan])
 
   const PAGE = 8
   const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE))
   const pageClamped = Math.min(page, totalPages)
   const rows = filtered.slice((pageClamped - 1) * PAGE, pageClamped * PAGE)
 
-  const aman = MAHASISWA_BIMBINGAN.filter((m) => m.status === 'Aman').length
-  const perhatian = MAHASISWA_BIMBINGAN.filter((m) => m.status === 'Perlu Perhatian').length
-  const kritis = MAHASISWA_BIMBINGAN.filter((m) => m.status === 'Kritis').length
+  const aman = mahasiswaBimbingan.filter((m) => m.status === 'Aman').length
+  const perhatian = mahasiswaBimbingan.filter((m) => m.status === 'Perlu Perhatian').length
+  const kritis = mahasiswaBimbingan.filter((m) => m.status === 'Kritis').length
 
   return (
     <div className="page">
@@ -44,7 +53,7 @@ export default function MahasiswaBimbinganPage() {
       </div>
 
       <div className="grid grid-4 mb-2">
-        <div className="stat-card"><div><div className="stat-label">Total Bimbingan</div><div className="stat-value">{MAHASISWA_BIMBINGAN.length}</div></div><div className="stat-icon blue"><Users size={25} /></div></div>
+        <div className="stat-card"><div><div className="stat-label">Total Bimbingan</div><div className="stat-value">{mahasiswaBimbingan.length}</div></div><div className="stat-icon blue"><Users size={25} /></div></div>
         <div className="stat-card"><div><div className="stat-label">Aman</div><div className="stat-value">{aman}</div></div><div className="stat-icon green"><UserCheck size={25} /></div></div>
         <div className="stat-card"><div><div className="stat-label">Perlu Perhatian</div><div className="stat-value">{perhatian}</div></div><div className="stat-icon gold"><AlertTriangle size={25} /></div></div>
         <div className="stat-card"><div><div className="stat-label">Kritis</div><div className="stat-value">{kritis}</div></div><div className="stat-icon red"><AlertTriangle size={25} /></div></div>

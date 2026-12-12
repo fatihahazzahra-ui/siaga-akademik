@@ -1,17 +1,26 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Save, ShieldCheck, Users, CheckCircle2 } from 'lucide-react'
 import { useApp } from '../../context/AppContext'
 import { Badge, Avatar, izinIconMap } from '../../components/common'
-import { IZIN_AKSES } from '../../data/mockData'
+import { getIzinAkses, saveIzinAkses } from '../../services/dataService'
 
 export default function PersetujuanAksesPage() {
   const { user, toast } = useApp()
-  const [izin, setIzin] = useState(IZIN_AKSES)
+  const [izin, setIzin] = useState([])
   const [savedAt, setSavedAt] = useState(null)
+
+  useEffect(() => {
+    let active = true
+    getIzinAkses().then((rows) => {
+      if (active) setIzin(rows || [])
+    })
+    return () => { active = false }
+  }, [])
 
   const allowedCount = izin.filter((i) => i.allowed).length
 
-  const save = () => {
+  const save = async () => {
+    await saveIzinAkses(izin)
     setSavedAt(new Date().toLocaleString('id-ID', { day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' }))
     toast('success', 'Pengaturan disimpan', `Persetujuan akses diperbarui. ${allowedCount} dari ${izin.length} informasi diizinkan.`)
   }
