@@ -3,7 +3,7 @@ import {
   X, Check, AlertTriangle, Info, Bell, ChevronLeft, ChevronRight, Search,
   FileText, MessageCircle, AlertCircle, Calendar, CheckCircle2, Database, User,
   TrendingUp, Paperclip, UploadCloud, GraduationCap, BarChart3, Heart, BookOpen,
-  ClipboardList, History, ChevronDown,
+  ClipboardList, History, ChevronDown, Loader2,
 } from 'lucide-react'
 
 // ============================================================
@@ -407,6 +407,42 @@ export function UploadZone({ file, onPick, onClear }) {
 export const izinIconMap = {
   chart: BarChart3, check: CheckCircle2, book: BookOpen, clipboard: ClipboardList,
   history: History, alert: AlertCircle, calendar: Calendar, bell: Bell,
+}
+
+// ============================================================
+// LOADING & ERROR STATES
+// ============================================================
+export function LoadingState({ message = 'Memuat...' }) {
+  return (
+    <div
+      className="card mb-2"
+      role="status"
+      aria-live="polite"
+      style={{ padding: '20px 22px', display: 'flex', alignItems: 'center', gap: 12, color: 'var(--text-muted)' }}
+    >
+      <Loader2 size={18} className="spin" />
+      <span style={{ fontSize: 13.5, fontWeight: 500 }}>{message}</span>
+    </div>
+  )
+}
+
+export function ErrorState({ title = 'Gagal memuat data', message, onRetry }) {
+  return (
+    <div className="callout danger mb-2" role="alert" style={{ alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap' }}>
+      <div className="flex" style={{ gap: 10 }}>
+        <AlertTriangle size={18} className="c-icon" />
+        <div>
+          <b>{title}</b>
+          {message ? <div className="text-small" style={{ marginTop: 2 }}>{message}</div> : null}
+        </div>
+      </div>
+      {onRetry ? (
+        <button type="button" className="btn btn-outline btn-sm" onClick={onRetry}>
+          Coba Lagi
+        </button>
+      ) : null}
+    </div>
+  )
 }
 
 // ============================================================

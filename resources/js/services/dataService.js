@@ -206,15 +206,19 @@ export async function getRiwayatSemester() {
   return data?.data ?? data
 }
 
-export async function getMataKuliah() {
+export async function getMataKuliah(semester = '') {
   if (!isApiMode()) return clone(MATA_KULIAH)
-  const { data } = await apiClient.get('/api/academic/courses')
+  const { data } = await apiClient.get('/api/academic/courses', {
+    params: semester ? { semester } : undefined,
+  })
   return data?.data ?? data
 }
 
-export async function getTugas() {
+export async function getTugas(semester = '') {
   if (!isApiMode()) return clone(TUGAS)
-  const { data } = await apiClient.get('/api/academic/assignments')
+  const { data } = await apiClient.get('/api/academic/assignments', {
+    params: semester ? { semester } : undefined,
+  })
   return data?.data ?? data
 }
 

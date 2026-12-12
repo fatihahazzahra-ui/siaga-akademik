@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   BarChart3, GraduationCap, Search, ClipboardList, History, TrendingUp, CheckCircle2,
 } from 'lucide-react'
@@ -6,12 +6,14 @@ import { Doughnut, Line } from 'react-chartjs-2'
 import { useApp } from '../../context/AppContext'
 import {
   Badge, statusVariant, PillTabs, Pagination, SearchInput, EmptyState, Avatar,
+  LoadingState, ErrorState,
 } from '../../components/common'
 import {
   getMataKuliah,
   getRiwayatSemester,
   getTugas,
   getMahasiswaBimbingan,
+  isApiMode,
 } from '../../services/dataService'
 import { chartColors, doughnutOptions, lineOptions } from '../../charts/setup'
 
@@ -54,24 +56,75 @@ function RingCard({ value, max, label, sub, colors }) {
 function StudentMonitoring() {
   const { user, toast } = useApp()
   const [tab, setTab] = useState('nilai')
-  const [semester, setSemester] = useState('2025/2026 Genap')
+  const [semester, setSemester] = useState(() => (isApiMode() ? '' : '2025/2026 Genap'))
   const [q, setQ] = useState('')
   const [page, setPage] = useState(1)
   const [tugasPage, setTugasPage] = useState(1)
   const [mataKuliah, setMataKuliah] = useState([])
   const [riwayatSemester, setRiwayatSemester] = useState([])
   const [tugasList, setTugasList] = useState([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState(null)
+  const activeRef = useRef(true)
+
+  const loadData = useCallback(async (targetSemester = '') => {
+    setLoading(true)
+    setError(null)
+    try {
+      const [mk, riw, tgs] = await Promise.all([
+        getMataKuliah(isApiMode() ? targetSemester : ''),
+        getRiwayatSemester(),
+        getTugas(isApiMode() ? targetSemester : ''),
+      ])
+      if (!activeRef.current) return
+      const nextRiw = riw || []
+      setMataKuliah(mk || [])
+      setRiwayatSemester(nextRiw)
+      setTugasList(tgs || [])
+
+      if (isApiMode() && !targetSemester && nextRiw.length > 0) {
+        const activeSem = nextRiw.find((r) => r.status === 'Berjalan') || nextRiw[nextRiw.length - 1]
+        setSemester(activeSem.semester)
+      }
+    } catch (err) {
+      if (!activeRef.current) return
+      setError(err?.response?.data?.message || 'Terjadi kesalahan saat mengambil data monitoring akademik.')
+    } finally {
+      if (activeRef.current) setLoading(false)
+    }
+  }, [])
 
   useEffect(() => {
-    let active = true
-    Promise.all([getMataKuliah(), getRiwayatSemester(), getTugas()]).then(([mk, riw, tgs]) => {
-      if (!active) return
+    activeRef.current = true
+    loadData('')
+    return () => { activeRef.current = false }
+  }, [loadData])
+
+  const handleSemesterChange = async (nextSemester) => {
+    setSemester(nextSemester)
+    setPage(1)
+    setTugasPage(1)
+    toast('success', 'Filter semester', `Menampilkan data ${nextSemester}.`)
+    if (!isApiMode()) return
+
+    setLoading(true)
+    setError(null)
+    try {
+      const [mk, tgs] = await Promise.all([
+        getMataKuliah(nextSemester),
+        getTugas(nextSemester),
+      ])
+      if (!activeRef.current) return
       setMataKuliah(mk || [])
-      setRiwayatSemester(riw || [])
       setTugasList(tgs || [])
-    })
-    return () => { active = false }
-  }, [])
+    } catch (err) {
+      if (activeRef.current) {
+        setError(err?.response?.data?.message || 'Gagal memuat data untuk semester yang dipilih.')
+      }
+    } finally {
+      if (activeRef.current) setLoading(false)
+    }
+  }
 
   const semesters = riwayatSemester.map((r) => r.semester).reverse()
 
@@ -95,12 +148,17 @@ function StudentMonitoring() {
   const tugasRows = tugasFiltered.slice((tugasPageClamped - 1) * TPAGE, tugasPageClamped * TPAGE)
 
   const riwayatChart = useMemo(() => ({
-    labels: riwayatSemester.map((r) => r.semester.replace('2023/', "'23/").replace('2024/', "'24/").replace('2025/', "'25/").replace('20', '')),
+    labels: riwayatSemester.map((r) => r.semester.replace('2023/', "'23/").replace('2024/', "'24/").replace('2025/', "'25/").replace('2026/', "'26/").replace('20', '')),
     datasets: [
       { label: 'IPS', data: riwayatSemester.map((r) => r.ips), borderColor: chartColors.blue, backgroundColor: 'rgba(91,141,239,0.1)', fill: true, tension: 0.4, borderWidth: 2.4, pointRadius: 3, pointBackgroundColor: '#fff', pointBorderColor: chartColors.blue, pointBorderWidth: 2 },
       { label: 'IPK', data: riwayatSemester.map((r) => r.ipk), borderColor: chartColors.gold, tension: 0.4, borderWidth: 2, borderDash: [6, 5], pointRadius: 2.6, pointBackgroundColor: '#fff', pointBorderColor: chartColors.gold, pointBorderWidth: 2 },
     ],
   }), [riwayatSemester])
+
+  const lulusCount = mataKuliah.filter((m) => m.status === 'Lulus').length
+  const mkSummaryText = mataKuliah.length > 0 && lulusCount === mataKuliah.length
+    ? `${mataKuliah.length} · semua lulus`
+    : `${mataKuliah.length} mata kuliah`
 
   return (
     <div className="page">
@@ -110,12 +168,19 @@ function StudentMonitoring() {
           <p className="page-sub">Pantau nilai, IPK, kehadiran, dan tugas Anda secara menyeluruh.</p>
         </div>
         <div className="page-header-actions">
-          <select className="input select filter-select" value={semester} onChange={(e) => { setSemester(e.target.value); setPage(1); toast('success', 'Filter semester', `Menampilkan data ${e.target.value}.`) }}>
-            {semesters.map((s) => <option key={s} value={s}>{s}</option>)}
+          <select className="input select filter-select" value={semester} disabled={semesters.length === 0} onChange={(e) => handleSemesterChange(e.target.value)}>
+            {semesters.length === 0 ? (
+              <option value="">Memuat semester...</option>
+            ) : (
+              semesters.map((s) => <option key={s} value={s}>{s}</option>)
+            )}
           </select>
           <SearchInput value={q} onChange={(v) => { setQ(v); setPage(1); setTugasPage(1) }} placeholder="Cari mata kuliah / tugas..." />
         </div>
       </div>
+
+      {loading && <LoadingState message="Memuat data monitoring akademik..." />}
+      {error && <ErrorState message={error} onRetry={() => loadData(isApiMode() ? semester : '')} />}
 
       <div className="flex mb-2" style={{ flexWrap: 'wrap' }}>
         <PillTabs
@@ -136,7 +201,7 @@ function StudentMonitoring() {
             <div className="card-head">
               <div>
                 <div className="card-title">Nilai Mata Kuliah</div>
-                <div className="card-sub">{semester} · {filteredMk.length} mata kuliah</div>
+                <div className="card-sub">{semester || '-'} · {filteredMk.length} mata kuliah</div>
               </div>
             </div>
             <div className="table-wrap">
@@ -160,12 +225,18 @@ function StudentMonitoring() {
                       <td>
                         <span className="badge badge-info" style={{ fontSize: 13, padding: '5px 14px' }}>{m.nilai}</span>
                       </td>
-                      <td><Badge variant="success" icon={<CheckCircle2 size={12} />}>{m.status}</Badge></td>
+                      <td><Badge variant={statusVariant(m.status)} icon={<CheckCircle2 size={12} />}>{m.status}</Badge></td>
                     </tr>
                   ))}
                 </tbody>
               </table>
-              {mkRows.length === 0 && <EmptyState icon={Search} title="Mata kuliah tidak ditemukan" desc={`Tidak ada hasil untuk "${q}".`} />}
+              {!loading && mkRows.length === 0 && (
+                <EmptyState
+                  icon={Search}
+                  title="Mata kuliah tidak ditemukan"
+                  desc={q ? `Tidak ada hasil untuk "${q}".` : 'Belum ada data mata kuliah pada semester ini.'}
+                />
+              )}
             </div>
             {filteredMk.length > 0 && <Pagination page={pageClamped} pageSize={PAGE} total={filteredMk.length} onPage={setPage} />}
           </div>
@@ -173,22 +244,22 @@ function StudentMonitoring() {
           <div className="card">
             <div className="card-head">
               <div className="card-title">Ringkasan</div>
-              <Badge variant="gold">DEMO</Badge>
+              {!isApiMode() && <Badge variant="gold">DEMO</Badge>}
             </div>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
-              <RingCard value={user.ipk.toFixed(2)} max={4} label="IPK" sub={`IPS semester ini ${user.ips.toFixed(2)}`} colors={[chartColors.blue, '#EAF0FB']} />
+              <RingCard value={Number(user?.ipk ?? 0).toFixed(2)} max={4} label="IPK" sub={`IPS semester ini ${Number(user?.ips ?? 0).toFixed(2)}`} colors={[chartColors.blue, '#EAF0FB']} />
               <div className="detail-list">
                 <div className="detail-row">
                   <span className="d-label">SKS Semester</span>
-                  <span className="d-value">{user.sksTempuh} / {user.sksTotal}</span>
+                  <span className="d-value">{user?.sksTempuh ?? 0} / {user?.sksTotal ?? 24}</span>
                 </div>
                 <div className="detail-row">
                   <span className="d-label">SKS Kumulatif</span>
-                  <span className="d-value">{user.sksKumulatif} SKS</span>
+                  <span className="d-value">{user?.sksKumulatif ?? 0} SKS</span>
                 </div>
                 <div className="detail-row">
                   <span className="d-label">Mata Kuliah</span>
-                  <span className="d-value">{mataKuliah.length} · semua lulus</span>
+                  <span className="d-value">{mkSummaryText}</span>
                 </div>
               </div>
             </div>
@@ -222,8 +293,8 @@ function StudentMonitoring() {
                   {riwayatSemester.map((r) => (
                     <tr key={r.semester}>
                       <td className="cell-strong">{r.semester}</td>
-                      <td>{r.ips.toFixed(2)}</td>
-                      <td>{r.ipk.toFixed(2)}</td>
+                      <td>{r.ips !== null && r.ips !== undefined ? Number(r.ips).toFixed(2) : '-'}</td>
+                      <td>{r.ipk !== null && r.ipk !== undefined ? Number(r.ipk).toFixed(2) : '-'}</td>
                       <td>{r.sks}</td>
                     </tr>
                   ))}
@@ -272,12 +343,18 @@ function StudentMonitoring() {
                   })}
                 </tbody>
               </table>
-              {filteredMk.length === 0 && <EmptyState icon={Search} title="Tidak ditemukan" desc={`Tidak ada hasil untuk "${q}".`} />}
+              {!loading && filteredMk.length === 0 && (
+                <EmptyState
+                  icon={Search}
+                  title="Tidak ditemukan"
+                  desc={q ? `Tidak ada hasil untuk "${q}".` : 'Belum ada data kehadiran pada semester ini.'}
+                />
+              )}
             </div>
           </div>
           <div className="card">
             <div className="card-head"><div className="card-title">Ringkasan Kehadiran</div></div>
-            <RingCard value={user.kehadiran} max={100} label="Rata-rata" sub="Seluruh mata kuliah semester ini" colors={[chartColors.green, '#E3F2E9']} />
+            <RingCard value={user?.kehadiran ?? 0} max={100} label="Rata-rata" sub="Seluruh mata kuliah semester ini" colors={[chartColors.green, '#E3F2E9']} />
             <div className="callout warning mt-2">
               <CheckCircle2 size={18} className="c-icon" />
               <div className="text-small">Kehadiran <b>Sistem Operasi 78%</b> mendekati batas minimal 75%.</div>
@@ -291,7 +368,7 @@ function StudentMonitoring() {
           <div className="card-head">
             <div>
               <div className="card-title">Daftar Tugas & Status</div>
-              <div className="card-sub">{tugasFiltered.length} tugas pada {semester}</div>
+              <div className="card-sub">{tugasFiltered.length} tugas pada {semester || '-'}</div>
             </div>
             <Badge variant="info">{tugasList.filter((t) => t.status !== 'Selesai').length} aktif</Badge>
           </div>
@@ -312,7 +389,13 @@ function StudentMonitoring() {
                 ))}
               </tbody>
             </table>
-            {tugasRows.length === 0 && <EmptyState icon={Search} title="Tugas tidak ditemukan" desc={`Tidak ada hasil untuk "${q}".`} />}
+            {!loading && tugasRows.length === 0 && (
+              <EmptyState
+                icon={Search}
+                title="Tugas tidak ditemukan"
+                desc={q ? `Tidak ada hasil untuk "${q}".` : 'Belum ada tugas pada semester ini.'}
+              />
+            )}
           </div>
           {tugasFiltered.length > 0 && <Pagination page={tugasPageClamped} pageSize={TPAGE} total={tugasFiltered.length} onPage={setTugasPage} />}
         </div>
@@ -330,14 +413,30 @@ function LecturerMonitoring() {
   const [status, setStatus] = useState('semua')
   const [page, setPage] = useState(1)
   const [mahasiswaBimbingan, setMahasiswaBimbingan] = useState([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState(null)
+  const activeRef = useRef(true)
+
+  const loadData = useCallback(async () => {
+    setLoading(true)
+    setError(null)
+    try {
+      const rows = await getMahasiswaBimbingan()
+      if (activeRef.current) setMahasiswaBimbingan(rows || [])
+    } catch (err) {
+      if (activeRef.current) {
+        setError(err?.response?.data?.message || 'Terjadi kesalahan saat mengambil data mahasiswa bimbingan.')
+      }
+    } finally {
+      if (activeRef.current) setLoading(false)
+    }
+  }, [])
 
   useEffect(() => {
-    let active = true
-    getMahasiswaBimbingan().then((rows) => {
-      if (active) setMahasiswaBimbingan(rows || [])
-    })
-    return () => { active = false }
-  }, [])
+    activeRef.current = true
+    loadData()
+    return () => { activeRef.current = false }
+  }, [loadData])
 
   const filtered = useMemo(() => {
     const q2 = q.trim().toLowerCase()
@@ -354,10 +453,10 @@ function LecturerMonitoring() {
   const rows = filtered.slice((pageClamped - 1) * PAGE, pageClamped * PAGE)
 
   const avgIpk = mahasiswaBimbingan.length
-    ? (mahasiswaBimbingan.reduce((s, m) => s + m.ipk, 0) / mahasiswaBimbingan.length).toFixed(2)
+    ? (mahasiswaBimbingan.reduce((s, m) => s + Number(m.ipk || 0), 0) / mahasiswaBimbingan.length).toFixed(2)
     : '0.00'
   const avgKehadiran = mahasiswaBimbingan.length
-    ? Math.round(mahasiswaBimbingan.reduce((s, m) => s + m.kehadiran, 0) / mahasiswaBimbingan.length)
+    ? Math.round(mahasiswaBimbingan.reduce((s, m) => s + Number(m.kehadiran || 0), 0) / mahasiswaBimbingan.length)
     : 0
 
   return (
@@ -380,6 +479,9 @@ function LecturerMonitoring() {
         </div>
       </div>
 
+      {loading && <LoadingState message="Memuat data mahasiswa bimbingan..." />}
+      {error && <ErrorState message={error} onRetry={loadData} />}
+
       <div className="grid grid-4 mb-2">
         <div className="stat-card"><div><div className="stat-label">Mahasiswa</div><div className="stat-value">{filtered.length}</div></div><div className="stat-icon blue"><GraduationCap size={25} /></div></div>
         <div className="stat-card"><div><div className="stat-label">Rata-rata IPK</div><div className="stat-value">{avgIpk}</div></div><div className="stat-icon gold"><TrendingUp size={25} /></div></div>
@@ -393,7 +495,7 @@ function LecturerMonitoring() {
             <div className="card-title">Daftar Mahasiswa</div>
             <div className="card-sub">IPK, SKS, kehadiran, dan status akademik terkini</div>
           </div>
-          <Badge variant="gold">DEMO</Badge>
+          {!isApiMode() && <Badge variant="gold">DEMO</Badge>}
         </div>
         <div className="table-wrap">
           <table className="table" style={{ minWidth: 760 }}>
@@ -412,7 +514,7 @@ function LecturerMonitoring() {
                       </div>
                     </div>
                   </td>
-                  <td className="cell-strong">{m.ipk.toFixed(2)}</td>
+                  <td className="cell-strong">{Number(m.ipk || 0).toFixed(2)}</td>
                   <td>{m.sks}</td>
                   <td>
                     <div className="flex" style={{ gap: 8, minWidth: 120 }}>
@@ -427,7 +529,13 @@ function LecturerMonitoring() {
               ))}
             </tbody>
           </table>
-          {rows.length === 0 && <EmptyState icon={Search} title="Mahasiswa tidak ditemukan" desc={`Tidak ada hasil untuk "${q}".`} />}
+          {!loading && rows.length === 0 && (
+            <EmptyState
+              icon={Search}
+              title="Mahasiswa tidak ditemukan"
+              desc={q ? `Tidak ada hasil untuk "${q}".` : 'Belum ada data mahasiswa.'}
+            />
+          )}
         </div>
         {filtered.length > 0 && <Pagination page={pageClamped} pageSize={PAGE} total={filtered.length} onPage={setPage} />}
       </div>

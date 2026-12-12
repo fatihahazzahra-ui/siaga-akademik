@@ -3,12 +3,12 @@
 namespace App\Models;
 
 // use Illuminate\Contracts\Auth\MustVerifyEmail;
+use App\Services\AcademicCalculationService;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
-use Illuminate\Support\Facades\DB;
 use Laravel\Sanctum\HasApiTokens;
 
 class User extends Authenticatable
@@ -199,39 +199,28 @@ class User extends Authenticatable
      */
     private function summarizeStudent(StudentProfile $student): array
     {
-        $ipkRow = DB::table('course_grades as cg')
-            ->join('courses as c', 'c.id', '=', 'cg.course_id')
-            ->join('academic_records as ar', 'ar.id', '=', 'cg.academic_record_id')
-            ->where('ar.student_id', $student->id)
-            ->whereNotNull('cg.bobot_nilai')
-            ->selectRaw('ROUND(SUM(cg.bobot_nilai * c.sks) / SUM(c.sks), 2) as ipk')
-            ->first();
+        $calc = app(AcademicCalculationService::class);
+        $ipk = $calc->calculateStudentIpk($student);
 
-        $latestCompleted = $student->academicRecords()
-            ->where('status', 'selesai')
-            ->orderByDesc('semester_id')
-            ->first();
+        $records = $student->academicRecords()
+            ->with(['semester', 'courseGrades.course'])
+            ->get()
+            ->sortByDesc(static fn (AcademicRecord $record): string => $record->semester?->tanggal_mulai?->format('Y-m-d') ?? '0000-01-01')
+            ->values();
 
-        $activeRecord = $student->academicRecords()
-            ->where('status', 'berjalan')
-            ->orderByDesc('semester_id')
-            ->first();
+        $latestCompleted = $records->firstWhere('status', 'selesai');
+        $activeRecord = $records->firstWhere('status', 'berjalan');
 
-        $sksKumulatif = (int) $student->academicRecords()
+        $ips = $latestCompleted
+            ? ($calc->calculateIpFromGrades($latestCompleted->courseGrades) ?? 0.0)
+            : 0.0;
+
+        $sksKumulatif = (int) $records
             ->where('status', 'selesai')
             ->sum('sks_lulus');
 
-        $attendanceTotal = $student->attendanceRecords()->count();
-        $attendancePresent = $student->attendanceRecords()
-            ->where('status_kehadiran', 'hadir')
-            ->count();
-        $kehadiran = $attendanceTotal > 0
-            ? (int) round(($attendancePresent / $attendanceTotal) * 100)
-            : 96;
-
-        $activeWarnings = $student->earlyWarnings()
-            ->where('status', '!=', 'selesai')
-            ->count();
+        $kehadiran = $calc->calculateAttendancePercentage($student);
+        $status = $calc->resolveStudentStatus($student, $ipk);
 
         $sksTempuh = (int) ($activeRecord?->sks_diambil ?? $latestCompleted?->sks_diambil ?? 0);
 
@@ -240,13 +229,13 @@ class User extends Authenticatable
             'prodi' => $student->program_studi,
             'angkatan' => (string) $student->angkatan,
             'dosenWali' => $student->supervisorLecturer?->user?->name ?? '-',
-            'ipk' => $ipkRow && $ipkRow->ipk !== null ? (float) $ipkRow->ipk : 0.0,
-            'ips' => $latestCompleted && $latestCompleted->ips !== null ? (float) $latestCompleted->ips : 0.0,
+            'ipk' => $ipk,
+            'ips' => $ips,
             'sksTempuh' => $sksTempuh,
             'sksTotal' => max($sksTempuh, 24),
             'sksKumulatif' => $sksKumulatif,
             'kehadiran' => $kehadiran,
-            'status' => $activeWarnings > 0 ? 'Perlu Perhatian' : 'Aman',
+            'status' => $status,
         ];
     }
 

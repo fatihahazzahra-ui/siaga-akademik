@@ -1,13 +1,13 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import {
-  TrendingUp, BookOpenCheck, ShieldCheck, UserCheck, ChevronDown, ArrowRight,
-  ClipboardList, Clock, AlertTriangle, CalendarClock, CheckCircle2, Loader2,
+  TrendingUp, BookOpenCheck, ShieldCheck, UserCheck, ArrowRight,
+  ClipboardList, Clock, AlertTriangle, CalendarClock,
 } from 'lucide-react'
 import { Line } from 'react-chartjs-2'
 import { useApp } from '../../context/AppContext'
-import { StatCard, Badge, statusVariant, NotifItem } from '../../components/common'
-import { getRiwayatSemester, getTugas } from '../../services/dataService'
+import { StatCard, Badge, NotifItem, LoadingState, ErrorState } from '../../components/common'
+import { getRiwayatSemester, getTugas, isApiMode } from '../../services/dataService'
 import { chartColors, lineOptions } from '../../charts/setup'
 
 const tugasVariant = {
@@ -19,20 +19,70 @@ const tugasVariant = {
 export default function StudentDashboard() {
   const { user, myNotifs, markNotifRead, toast } = useApp()
   const nav = useNavigate()
-  const [semester, setSemester] = useState('Genap 2025/2026')
-  const semesters = ['Genap 2025/2026', 'Ganjil 2025/2026', 'Genap 2024/2025']
+  const [semester, setSemester] = useState(() => (isApiMode() ? '' : 'Genap 2025/2026'))
   const [riwayatSemester, setRiwayatSemester] = useState([])
   const [tugasList, setTugasList] = useState([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState(null)
+  const activeRef = useRef(true)
+
+  const loadData = useCallback(async (selectedSemester = '') => {
+    setLoading(true)
+    setError(null)
+    try {
+      const [riw, tgs] = await Promise.all([
+        getRiwayatSemester(),
+        getTugas(isApiMode() ? selectedSemester : ''),
+      ])
+      if (!activeRef.current) return
+      const nextRiw = riw || []
+      setRiwayatSemester(nextRiw)
+      setTugasList(tgs || [])
+
+      if (isApiMode() && !selectedSemester && nextRiw.length > 0) {
+        const activeSem = nextRiw.find((r) => r.status === 'Berjalan') || nextRiw[nextRiw.length - 1]
+        setSemester(activeSem.semester)
+      }
+    } catch (err) {
+      if (!activeRef.current) return
+      const msg = err?.response?.data?.message || 'Terjadi kesalahan saat mengambil data dashboard mahasiswa.'
+      setError(msg)
+    } finally {
+      if (activeRef.current) setLoading(false)
+    }
+  }, [])
 
   useEffect(() => {
-    let active = true
-    Promise.all([getRiwayatSemester(), getTugas()]).then(([riw, tgs]) => {
-      if (!active) return
-      setRiwayatSemester(riw || [])
-      setTugasList(tgs || [])
-    })
-    return () => { active = false }
-  }, [])
+    activeRef.current = true
+    loadData('')
+    return () => { activeRef.current = false }
+  }, [loadData])
+
+  const semesters = useMemo(() => {
+    if (!isApiMode()) {
+      return ['Genap 2025/2026', 'Ganjil 2025/2026', 'Genap 2024/2025']
+    }
+    return riwayatSemester.map((r) => r.semester).reverse()
+  }, [riwayatSemester])
+
+  const handleSemesterChange = async (nextSemester) => {
+    setSemester(nextSemester)
+    toast('success', 'Semester diganti', `Menampilkan data ${nextSemester}.`)
+    if (!isApiMode()) return
+
+    setLoading(true)
+    setError(null)
+    try {
+      const tgs = await getTugas(nextSemester)
+      if (activeRef.current) setTugasList(tgs || [])
+    } catch (err) {
+      if (activeRef.current) {
+        setError(err?.response?.data?.message || 'Gagal memuat tugas untuk semester yang dipilih.')
+      }
+    } finally {
+      if (activeRef.current) setLoading(false)
+    }
+  }
 
   const chartData = useMemo(() => {
     const labels = riwayatSemester.map((r) => r.semester.replace('20', "'").replace('20', "'"))
@@ -73,6 +123,11 @@ export default function StudentDashboard() {
   const semuaTugas = tugasList
   const selesai = semuaTugas.filter((t) => t.status === 'Selesai').length
 
+  const ipkFoot = useMemo(() => {
+    if (!isApiMode()) return 'Naik 0.04 dari semester lalu'
+    return `IPS terakhir ${Number(user?.ips ?? 0).toFixed(2)}`
+  }, [user?.ips])
+
   return (
     <div className="page">
       {/* Sapaan + pilihan semester */}
@@ -80,26 +135,39 @@ export default function StudentDashboard() {
         <div>
           <div className="flex" style={{ gap: 10, flexWrap: 'wrap' }}>
             <h1>Halo, {user.shortName}!</h1>
-            <Badge variant="gold">DEMO</Badge>
+            {!isApiMode() && <Badge variant="gold">DEMO</Badge>}
           </div>
           <p className="greet-sub">Berikut ringkasan perjalanan akademikmu semester ini.</p>
         </div>
         <div className="flex" style={{ gap: 10 }}>
           <div style={{ position: 'relative' }}>
-            <select className="input select" style={{ borderRadius: 999, paddingRight: 16, paddingLeft: 40, width: 208, maxWidth: '100%' }} value={semester} onChange={(e) => { setSemester(e.target.value); toast('success', 'Semester diganti', `Menampilkan data ${e.target.value}.`) }}>
-              {semesters.map((s) => <option key={s} value={s}>Semester {s}</option>)}
+            <select
+              className="input select"
+              style={{ borderRadius: 999, paddingRight: 16, paddingLeft: 40, width: 208, maxWidth: '100%' }}
+              value={semester}
+              disabled={semesters.length === 0}
+              onChange={(e) => handleSemesterChange(e.target.value)}
+            >
+              {semesters.length === 0 ? (
+                <option value="">Memuat semester...</option>
+              ) : (
+                semesters.map((s) => <option key={s} value={s}>{isApiMode() ? s : `Semester ${s}`}</option>)
+              )}
             </select>
             <CalendarClock size={16} style={{ position: 'absolute', left: 14, top: 12, color: 'var(--text-muted)' }} />
           </div>
         </div>
       </div>
 
+      {loading && <LoadingState message="Memuat data dashboard..." />}
+      {error && <ErrorState message={error} onRetry={() => loadData(isApiMode() ? semester : '')} />}
+
       {/* Kartu ringkasan */}
       <div className="grid grid-4 mb-2">
-        <StatCard icon={TrendingUp} color="blue" label="IPK Saat Ini" value={user.ipk.toFixed(2)} foot="Naik 0.04 dari semester lalu" footIcon={ArrowRight} />
-        <StatCard icon={BookOpenCheck} color="gold" label="SKS Ditempuh" value={`${user.sksTempuh} / ${user.sksTotal}`} foot="dari rencana studi semester ini" />
-        <StatCard icon={ShieldCheck} color="green" label="Status Akademik" value={user.status} foot="Tidak ada indikasi kendala" />
-        <StatCard icon={UserCheck} color="purple" label="Kehadiran" value={`${user.kehadiran}%`} foot="Rata-rata seluruh mata kuliah" />
+        <StatCard icon={TrendingUp} color="blue" label="IPK Saat Ini" value={Number(user?.ipk ?? 0).toFixed(2)} foot={ipkFoot} footIcon={ArrowRight} />
+        <StatCard icon={BookOpenCheck} color="gold" label="SKS Ditempuh" value={`${user?.sksTempuh ?? 0} / ${user?.sksTotal ?? 24}`} foot="dari rencana studi semester ini" />
+        <StatCard icon={ShieldCheck} color="green" label="Status Akademik" value={user?.status ?? 'Aman'} foot={user?.status === 'Aman' ? 'Tidak ada indikasi kendala' : 'Memerlukan perhatian akademik'} />
+        <StatCard icon={UserCheck} color="purple" label="Kehadiran" value={`${user?.kehadiran ?? 0}%`} foot="Rata-rata seluruh mata kuliah" />
       </div>
 
       {/* Grafik + notifikasi */}
@@ -110,7 +178,7 @@ export default function StudentDashboard() {
               <div className="card-title">Perkembangan Akademik</div>
               <div className="card-sub">Tren IPS dan IPK per semester</div>
             </div>
-            <Badge variant="info">6 Semester</Badge>
+            <Badge variant="info">{riwayatSemester.length || (isApiMode() ? 0 : 6)} Semester</Badge>
           </div>
           <div className="chart-box" style={{ height: 262 }}>
             <Line data={chartData} options={lineOptions} />
@@ -123,9 +191,15 @@ export default function StudentDashboard() {
             <Link to="/app/notifikasi" className="link">Lihat Semua <ArrowRight size={13} /></Link>
           </div>
           <div className="notif-list">
-            {myNotifs.slice(0, 3).map((n) => (
-              <NotifItem key={n.id} notif={n} compact onClick={() => markNotifRead(n.id)} />
-            ))}
+            {myNotifs.length > 0 ? (
+              myNotifs.slice(0, 3).map((n) => (
+                <NotifItem key={n.id} notif={n} compact onClick={() => markNotifRead(n.id)} />
+              ))
+            ) : (
+              <div className="text-small text-muted" style={{ padding: '14px 4px' }}>
+                {loading ? 'Memuat notifikasi...' : 'Belum ada notifikasi terbaru.'}
+              </div>
+            )}
           </div>
         </div>
       </div>
@@ -167,6 +241,13 @@ export default function StudentDashboard() {
                     </td>
                   </tr>
                 ))}
+                {!loading && semuaTugas.length === 0 && (
+                  <tr>
+                    <td colSpan={4} className="text-small text-muted" style={{ textAlign: 'center', padding: '20px 12px' }}>
+                      Belum ada tugas pada semester ini.
+                    </td>
+                  </tr>
+                )}
               </tbody>
             </table>
           </div>
