@@ -41,8 +41,9 @@ function RoleDashboard() {
 
 // Guard halaman khusus role
 function RoleGuard({ roles, children }) {
-  const { user } = useApp()
+  const { user, authReady } = useApp()
   const loc = useLocation()
+  if (!authReady) return null
   if (!user) return <Navigate to="/login" replace />
   if (!roles.includes(user.role)) return <Navigate to="/app" replace state={{ from: loc }} />
   return children

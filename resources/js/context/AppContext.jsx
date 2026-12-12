@@ -8,12 +8,17 @@ let toastSeq = 0
 export function AppProvider({ children }) {
   // ---------- AUTH ----------
   const [user, setUser] = useState(() => dataService.getStoredUser())
+  const [authReady, setAuthReady] = useState(() => !dataService.isApiMode())
 
   useEffect(() => {
     if (!dataService.isApiMode()) return
     let active = true
-    dataService.getCurrentUser().then((u) => {
-      if (active && u) setUser(u)
+    dataService.me().then((u) => {
+      if (!active) return
+      setUser(u)
+      setAuthReady(true)
+    }).catch(() => {
+      if (active) setAuthReady(true)
     })
     return () => { active = false }
   }, [])
@@ -102,6 +107,7 @@ export function AppProvider({ children }) {
 
   const value = {
     user,
+    authReady,
     login,
     logout,
     updateUser,

@@ -106,6 +106,8 @@ export async function getCurrentUser() {
   }
 }
 
+export const me = getCurrentUser
+
 export async function login({ role = 'mahasiswa', email = '', password = '', remember = true } = {}) {
   if (!isApiMode()) {
     const u = clone(USERS[role] || USERS.mahasiswa)
@@ -115,7 +117,6 @@ export async function login({ role = 'mahasiswa', email = '', password = '', rem
 
   await ensureCsrfCookie()
   const { data } = await apiClient.post('/api/login', {
-    role,
     email,
     password,
     remember,

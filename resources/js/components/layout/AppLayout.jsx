@@ -261,7 +261,7 @@ function Topbar({ onBurger }) {
 // APP LAYOUT
 // ============================================================
 export function AppLayout() {
-  const { user, toasts, dismissToast } = useApp()
+  const { user, authReady, toasts, dismissToast } = useApp()
   const [sidebarOpen, setSidebarOpen] = useState(false)
   const loc = useLocation()
 
@@ -274,6 +274,10 @@ export function AppLayout() {
     window.addEventListener('resize', onResize)
     return () => window.removeEventListener('resize', onResize)
   }, [])
+
+  if (!authReady) {
+    return null
+  }
 
   if (!user) {
     return <Navigate to="/login" replace />
