@@ -5,6 +5,13 @@ import {
   Badge, statusVariant, SearchInput, Pagination, EmptyState, Modal, ConfirmDialog, Avatar,
 } from '../../components/common'
 
+// Ambil pesan error dari respons API (validasi 422 / konflik 409) agar ditampilkan ke pengguna.
+function apiErrorMessage(err) {
+  const data = err?.response?.data
+  const first = data?.errors ? Object.values(data.errors)[0]?.[0] : null
+  return first || data?.message || 'Terjadi kesalahan. Silakan coba lagi.'
+}
+
 // ============================================================
 // HALAMAN CRUD GENERIK (data sementara / simulasi)
 // ============================================================
@@ -86,18 +93,23 @@ export default function CrudPage({
     setErrors(e)
     if (Object.keys(e).length) return
 
-    const idKey = formFields[0]?.key
-    if (editing) {
-      const payload = { ...editing, ...form }
-      const saved = service ? await service.update(editing.id ?? editing[idKey], payload) : payload
-      setData((prev) => prev.map((row) => (row === editing ? saved : row)))
-      toast('success', 'Perubahan disimpan', `${entityLabel} berhasil diperbarui.`)
-    } else {
-      const newId = form[idKey] || `BARU-${Date.now() % 1000}`
-      const payload = { ...form, [idKey]: newId }
-      const created = service ? await service.create(payload) : payload
-      setData((prev) => [created, ...prev])
-      toast('success', 'Data ditambahkan', `${entityLabel} baru berhasil ditambahkan.`)
+    try {
+      const idKey = formFields[0]?.key
+      if (editing) {
+        const payload = { ...editing, ...form }
+        const saved = service ? await service.update(editing.id ?? editing[idKey], payload) : payload
+        setData((prev) => prev.map((row) => (row === editing ? saved : row)))
+        toast('success', 'Perubahan disimpan', `${entityLabel} berhasil diperbarui.`)
+      } else {
+        const newId = form[idKey] || `BARU-${Date.now() % 1000}`
+        const payload = { ...form, [idKey]: newId }
+        const created = service ? await service.create(payload) : payload
+        setData((prev) => [created, ...prev])
+        toast('success', 'Data ditambahkan', `${entityLabel} baru berhasil ditambahkan.`)
+      }
+    } catch (err) {
+      toast('error', 'Gagal menyimpan', apiErrorMessage(err))
+      return
     }
     setFormOpen(false)
   }
@@ -105,7 +117,13 @@ export default function CrudPage({
   const doDelete = async () => {
     const idKey = formFields[0]?.key
     if (service) {
-      await service.remove(deleting.id ?? deleting[idKey])
+      try {
+        await service.remove(deleting.id ?? deleting[idKey])
+      } catch (err) {
+        toast('error', 'Gagal menghapus', apiErrorMessage(err))
+        setDeleting(null)
+        return
+      }
     }
     setData((prev) => prev.filter((row) => row !== deleting))
     toast('success', 'Data dihapus', `${entityLabel} "${deleting[formFields[1]?.key] || ''}" telah dihapus.`)

@@ -1,6 +1,6 @@
 import CrudPage from './CrudPage'
 import { Badge, statusVariant, Avatar } from '../../components/common'
-import { adminDosenService } from '../../services/dataService'
+import { adminDosenService, isApiMode, PRODI_OPTIONS } from '../../services/dataService'
 
 export default function KelolaDosenPage() {
   return (
@@ -21,10 +21,10 @@ export default function KelolaDosenPage() {
         { key: 'nip', label: 'NIP', required: true, placeholder: 'cth. 198503122010011002' },
         { key: 'nama', label: 'Nama Lengkap', required: true, full: true, placeholder: 'Nama dengan gelar' },
         { key: 'email', label: 'Email', required: true, placeholder: 'nama@dosen.ac.id' },
-        { key: 'prodi', label: 'Program Studi', type: 'select', required: true, options: ['Teknik Informatika', 'Sistem Informasi', 'Teknik Komputer'] },
+        { key: 'prodi', label: 'Program Studi', type: 'select', required: true, options: PRODI_OPTIONS },
         { key: 'mahasiswa', label: 'Jumlah Mahasiswa', placeholder: 'cth. 25' },
         { key: 'status', label: 'Status', type: 'select', required: true, options: ['Aktif', 'Nonaktif'] },
-      ]}
+      ].filter((f) => !isApiMode() || !['mahasiswa', 'status'].includes(f.key))}
       columns={[
         {
           key: 'nama', label: 'Nama Dosen',

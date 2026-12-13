@@ -1,6 +1,6 @@
 import CrudPage from './CrudPage'
 import { Badge, statusVariant } from '../../components/common'
-import { adminSemesterService } from '../../services/dataService'
+import { adminSemesterService, isApiMode } from '../../services/dataService'
 
 export default function KelolaSemesterPage() {
   return (
@@ -18,7 +18,7 @@ export default function KelolaSemesterPage() {
         { value: 'Selesai', label: 'Selesai' },
       ]}
       formFields={[
-        { key: 'id', label: 'Kode', required: true, placeholder: 'cth. SEM-07' },
+        { key: 'id', label: 'Kode', required: !isApiMode(), placeholder: isApiMode() ? 'Dibuat otomatis' : 'cth. SEM-07' },
         { key: 'nama', label: 'Nama Semester', required: true, full: true, placeholder: 'cth. Semester Ganjil 2026/2027' },
         { key: 'mulai', label: 'Tanggal Mulai', required: true, placeholder: 'cth. 7 Sep 2026' },
         { key: 'selesai', label: 'Tanggal Selesai', required: true, placeholder: 'cth. 23 Jan 2027' },

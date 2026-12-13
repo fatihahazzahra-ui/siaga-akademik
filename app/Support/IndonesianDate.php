@@ -6,7 +6,7 @@ use Carbon\CarbonInterface;
 
 class IndonesianDate
 {
-    private const BULAN = [
+    public const BULAN = [
         1 => 'Jan',
         2 => 'Feb',
         3 => 'Mar',

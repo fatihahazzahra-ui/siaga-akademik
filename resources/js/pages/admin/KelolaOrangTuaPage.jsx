@@ -1,6 +1,6 @@
 import CrudPage from './CrudPage'
 import { Badge, statusVariant, Avatar } from '../../components/common'
-import { adminOrangTuaService } from '../../services/dataService'
+import { adminOrangTuaService, isApiMode } from '../../services/dataService'
 
 export default function KelolaOrangTuaPage() {
   return (
@@ -18,12 +18,12 @@ export default function KelolaOrangTuaPage() {
         { value: 'Menunggu Verifikasi', label: 'Menunggu Verifikasi' },
       ]}
       formFields={[
-        { key: 'id', label: 'ID', required: true, placeholder: 'cth. ORT-007' },
+        { key: 'id', label: 'ID', required: !isApiMode(), placeholder: isApiMode() ? 'Dibuat otomatis' : 'cth. ORT-007' },
         { key: 'nama', label: 'Nama Orang Tua', required: true, full: true, placeholder: 'Nama lengkap' },
         { key: 'email', label: 'Email', required: true, placeholder: 'nama@gmail.com' },
         { key: 'anak', label: 'Mahasiswa Terhubung', full: true, required: true, placeholder: 'cth. Siti Aisyah (2506459)' },
         { key: 'status', label: 'Status', type: 'select', required: true, options: ['Terhubung', 'Menunggu Verifikasi'] },
-      ]}
+      ].filter((f) => !isApiMode() || !['status'].includes(f.key))}
       columns={[
         {
           key: 'nama', label: 'Nama Orang Tua',

@@ -8,6 +8,7 @@ use App\Http\Resources\CourseGradeResource;
 use App\Http\Resources\StudentAssignmentResource;
 use App\Models\AcademicRecord;
 use App\Models\Assignment;
+use App\Models\ParentAccessConsent;
 use App\Models\Semester;
 use App\Models\StudentProfile;
 use App\Services\AcademicCalculationService;
@@ -29,6 +30,10 @@ class StudentAcademicController extends Controller
             return response()->json(['message' => 'Profil mahasiswa tidak ditemukan.'], 404);
         }
 
+        if ($this->parentBlocked($request, $student, 'ringkasan_akademik')) {
+            return response()->json(['data' => []]);
+        }
+
         $records = $this->calc->buildSemesterHistory($student);
 
         return AcademicSemesterResource::collection($records);
@@ -39,6 +44,10 @@ class StudentAcademicController extends Controller
         $student = $this->resolveStudentProfile($request);
         if (! $student) {
             return response()->json(['message' => 'Profil mahasiswa tidak ditemukan.'], 404);
+        }
+
+        if ($this->parentBlocked($request, $student, 'nilai')) {
+            return response()->json(['data' => []]);
         }
 
         $semesterQuery = $request->query('semester');
@@ -80,6 +89,10 @@ class StudentAcademicController extends Controller
         $student = $this->resolveStudentProfile($request);
         if (! $student) {
             return response()->json(['message' => 'Profil mahasiswa tidak ditemukan.'], 404);
+        }
+
+        if ($this->parentBlocked($request, $student, 'tugas')) {
+            return response()->json(['data' => []]);
         }
 
         $semesterQuery = $request->query('semester');
@@ -124,10 +137,42 @@ class StudentAcademicController extends Controller
 
     private function resolveStudentProfile(Request $request): ?StudentProfile
     {
-        return $request->user()
+        $user = $request->user();
+
+        // Orang tua melihat data anak yang terhubung dengannya.
+        if ($user?->frontendRole() === 'orangtua') {
+            return $user->parentProfile()->first()
+                ?->students()
+                ->with(['supervisorLecturer.user'])
+                ->first();
+        }
+
+        return $user
             ?->studentProfile()
             ->with(['supervisorLecturer.user'])
             ->first();
+    }
+
+    /**
+     * Orang tua hanya boleh melihat cakupan data yang disetujui mahasiswa.
+     */
+    private function parentBlocked(Request $request, StudentProfile $student, string $scope): bool
+    {
+        $user = $request->user();
+        if ($user?->frontendRole() !== 'orangtua') {
+            return false;
+        }
+
+        $parent = $user->parentProfile()->first();
+        if (! $parent) {
+            return true;
+        }
+
+        return ! ParentAccessConsent::where('student_id', $student->id)
+            ->where('parent_id', $parent->id)
+            ->where('cakupan_data', $scope)
+            ->where('status', 'disetujui')
+            ->exists();
     }
 
     private function resolveAcademicRecord(StudentProfile $student, ?string $semesterLabel): ?AcademicRecord

@@ -95,6 +95,9 @@ class SanctumAuthTest extends TestCase
         ];
 
         foreach ($cases as $case) {
+            // Mulai dari aplikasi segar tiap peran, seperti browser baru yang login.
+            $this->refreshApplication();
+
             $this->withHeaders($this->spaHeaders())
                 ->get('/sanctum/csrf-cookie')
                 ->assertNoContent();

@@ -32,12 +32,19 @@ class AcademicApiTest extends TestCase
         $admin = User::where('email', 'admin@demo.siaga')->firstOrFail();
         $student = User::where('email', 'fatihah.azzahra@student.ac.id')->firstOrFail();
 
-        foreach ([$lecturer, $parent, $admin] as $nonStudent) {
+        // Dosen & admin tidak boleh membuka endpoint akademik mahasiswa.
+        foreach ([$lecturer, $admin] as $nonStudent) {
             Sanctum::actingAs($nonStudent);
             $this->getJson('/api/academic/semesters')->assertStatus(403);
             $this->getJson('/api/academic/courses')->assertStatus(403);
             $this->getJson('/api/academic/assignments')->assertStatus(403);
         }
+
+        // Orang tua boleh membuka data akademik anaknya (dibatasi persetujuan akses).
+        Sanctum::actingAs($parent);
+        $this->getJson('/api/academic/semesters')->assertOk();
+        $this->getJson('/api/academic/courses')->assertOk();
+        $this->getJson('/api/academic/assignments')->assertOk();
 
         foreach ([$student, $parent] as $nonAdvisor) {
             Sanctum::actingAs($nonAdvisor);

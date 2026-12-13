@@ -42,6 +42,11 @@ const RAW_MODE = String(import.meta.env.VITE_DATA_MODE || 'mock').trim().toLower
 export const DATA_MODE = RAW_MODE === 'api' ? 'api' : 'mock'
 export const isApiMode = () => DATA_MODE === 'api'
 
+// Pilihan program studi: mode "api" mengikuti data di database, mode "mock" mengikuti data contoh.
+export const PRODI_OPTIONS = isApiMode()
+  ? ['Ilmu Komputer', 'Pendidikan Ilmu Komputer']
+  : ['Teknik Informatika', 'Sistem Informasi', 'Teknik Komputer']
+
 const LS_USER = 'siaga_user'
 const LS_NOTIFS = 'siaga_notifs'
 
@@ -186,16 +191,13 @@ export async function markAllNotificationsRead() {
 // ---------- LANDING ----------
 
 export async function getLandingContent() {
-  if (!isApiMode()) {
-    return {
-      fiturItems: clone(FITUR_ITEMS),
-      caraKerja: clone(CARA_KERJA),
-      manfaatRoles: clone(MANFAAT_ROLES),
-      faqItems: clone(FAQ_ITEMS),
-    }
+  // Konten landing page bersifat statis (teks pemasaran), jadi sama untuk mode "mock" dan "api".
+  return {
+    fiturItems: clone(FITUR_ITEMS),
+    caraKerja: clone(CARA_KERJA),
+    manfaatRoles: clone(MANFAAT_ROLES),
+    faqItems: clone(FAQ_ITEMS),
   }
-  const { data } = await apiClient.get('/api/landing')
-  return data?.data ?? data
 }
 
 // ---------- AKADEMIK MAHASISWA & ORANG TUA ----------
